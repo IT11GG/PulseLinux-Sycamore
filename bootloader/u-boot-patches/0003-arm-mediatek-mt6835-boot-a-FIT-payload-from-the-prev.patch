@@ -1,0 +1,133 @@
+From df027202c6edca44f2f91ce8c00931fd589164b5 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 18:48:30 -0500
+Subject: [PATCH 03/25] arm: mediatek: mt6835: boot a FIT payload from the
+ previous stage's initrd
+
+Until U-Boot can read storage on these devices, the kernel to boot has
+to come from memory. LK loads the vendor_boot ramdisk and records it in
+/chosen linux,initrd-start/-end, and kexec does the same with its
+--initrd. If that initrd starts with a FIT image (embedded data, padded
+to 4 KiB), board_late_init() publishes it as payload_fit_addr, and the
+rest of the initrd, the real initramfs, as payload_initrd_addr/size.
+prevbl_initrd_start/end hold the whole range.
+
+The boot command boots that FIT with the previous stage's device tree
+(the control FDT). The initramfs is copied rather than used in place:
+kexec adds a /memreserve/ for the initrd it placed, and lmb refuses an
+in-place reservation that overlaps it.
+
+Without a payload, or if bootm returns, the boot command restarts into
+LK's fastboot instead of resetting into the same boot again: it sets
+reboot mode 3 (bootloader) and the kernel stage in TOPRGU NONRST_REG2,
+as MediaTek's kernels do on a panic, so LK stops in fastboot. Without
+that, a U-Boot in boot_a with nothing to boot loops until the device is
+reflashed through the preloader.
+
+The defconfig gains hush, FIT with LZ4 and raw-initrd support, a 64 MiB
+bootm limit and the dm command.
+---
+ arch/arm/mach-mediatek/mt6835/init.c | 52 ++++++++++++++++++++++++++++
+ configs/mt6835_defconfig             |  8 ++++-
+ 2 files changed, 59 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index 3ed7b025..f411a3dc 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -13,6 +13,7 @@
+  */
+ 
+ #include <cpu_func.h>
++#include <env.h>
+ #include <errno.h>
+ #include <fdt_support.h>
+ #include <fdtdec.h>
+@@ -240,6 +241,57 @@ int board_init(void)
+ 	return 0;
+ }
+ 
++static u64 mt6835_chosen_u64(const void *fdt, int chosen, const char *name)
++{
++	int len;
++	const fdt32_t *p = fdt_getprop(fdt, chosen, name, &len);
++
++	if (!p || (len != 4 && len != 8))
++		return 0;
++
++	return fdt_read_number(p, len / 4);
++}
++
++/*
++ * Find a boot payload in the initrd the previous stage loaded. LK loads the
++ * vendor_boot ramdisk (followed by init_boot's) and records it in /chosen
++ * linux,initrd-start/-end. If that ramdisk starts with a FIT image (with
++ * embedded data, padded to 4 KiB), the FIT holds the Linux kernel to boot
++ * and the rest is the initramfs to pass on. This lets U-Boot boot Linux
++ * before it can read any storage:
++ *   payload_fit_addr     the FIT image
++ *   payload_initrd_addr  the initramfs after it
++ *   payload_initrd_size  its size
++ */
++int board_late_init(void)
++{
++	const void *fdt = gd->fdt_blob;
++	int chosen = fdt_path_offset(fdt, "/chosen");
++	u64 start, end, fit_size;
++	const void *fit;
++
++	if (chosen < 0)
++		return 0;
++	start = mt6835_chosen_u64(fdt, chosen, "linux,initrd-start");
++	end = mt6835_chosen_u64(fdt, chosen, "linux,initrd-end");
++	if (!start || end <= start)
++		return 0;
++	env_set_hex("prevbl_initrd_start", start);
++	env_set_hex("prevbl_initrd_end", end);
++
++	fit = (const void *)(uintptr_t)start;
++	if (fdt_check_header(fit) || fdt_path_offset(fit, "/images") < 0)
++		return 0;
++	fit_size = ALIGN(fdt_totalsize(fit), SZ_4K);
++	if (start + fit_size > end)
++		return 0;
++	env_set_hex("payload_fit_addr", start);
++	env_set_hex("payload_initrd_addr", start + fit_size);
++	env_set_hex("payload_initrd_size", end - start - fit_size);
++
++	return 0;
++}
++
+ void reset_cpu(void)
+ {
+ 	psci_system_reset();
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index 11cdada9..f7ab5927 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -6,15 +6,21 @@ CONFIG_SYS_MALLOC_LEN=0x2000000
+ CONFIG_NR_DRAM_BANKS=1
+ CONFIG_DEFAULT_DEVICE_TREE="mt6835-lk-chain"
+ CONFIG_TARGET_MT6835=y
++CONFIG_SYS_BOOTM_LEN=0x4000000
+ CONFIG_SYS_LOAD_ADDR=0x60000000
+ CONFIG_DEBUG_UART_BASE=0x4811f000
+ CONFIG_DEBUG_UART_CLOCK=0
+ CONFIG_DEBUG_UART=y
++CONFIG_FIT=y
++CONFIG_SUPPORT_RAW_INITRD=y
+ CONFIG_BOOTDELAY=0
+ CONFIG_USE_BOOTCOMMAND=y
+-CONFIG_BOOTCOMMAND="echo xt2575: first light; bdinfo; dm tree; dm uclass; fdt addr ${fdtcontroladdr}; fdt print /memory; fdt print /chosen; printenv; echo xt2575: resetting; reset"
++CONFIG_BOOTCOMMAND="echo xt2575: boot; printenv prevbl_initrd_start prevbl_initrd_end payload_fit_addr payload_initrd_addr payload_initrd_size; if test -n \"${payload_fit_addr}\"; then bootm ${payload_fit_addr} ${payload_initrd_addr}:${payload_initrd_size} ${fdtcontroladdr}; fi; echo xt2575: no bootable payload, restarting into fastboot; setexpr.l nonrst *0x1c007024 \"&\" 0x1ffff7f0; setexpr nonrst ${nonrst} \"|\" 0x60000003; mw.l 0x1c007024 ${nonrst}; reset"
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ # CONFIG_DISPLAY_CPUINFO is not set
++CONFIG_BOARD_LATE_INIT=y
++CONFIG_HUSH_PARSER=y
++CONFIG_CMD_DM=y
+ CONFIG_OF_BOARD=y
+ # CONFIG_NET is not set
+ # CONFIG_MMC is not set
+-- 
+2.56.1
+

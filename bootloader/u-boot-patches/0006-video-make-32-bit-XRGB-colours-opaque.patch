@@ -1,0 +1,42 @@
+From 86ccdb9a5a9093c9fa938dfa3d5b679ea183bb9c Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 19:24:32 -0500
+Subject: [PATCH 06/25] video: make 32-bit XRGB colours opaque
+
+simple-framebuffer's "a8r8g8b8" format maps to VIDEO_X8R8G8B8, whose
+colours leave the top byte 0. On a framebuffer that the previous stage
+left on a display layer blending with per-pixel alpha, such as LK's boot
+framebuffer on MediaTek MT6835 tablets, alpha 0 is fully transparent:
+the console cleared and printed, and nothing appeared on the panel. A
+test pattern written with alpha 0xff showed up at once.
+
+Set the byte to 0xff, as the RGBA8888 case already does. Displays that
+really scan out XRGB ignore it.
+---
+ drivers/video/video-uclass.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/video/video-uclass.c b/drivers/video/video-uclass.c
+index 22183d00..26213bc5 100644
+--- a/drivers/video/video-uclass.c
++++ b/drivers/video/video-uclass.c
+@@ -355,7 +355,15 @@ u32 video_index_to_colour(struct video_priv *priv, enum colour_idx idx)
+ 				       (colours[idx].g << 16) |
+ 				       (colours[idx].b << 8) | 0xff;
+ 			default:
+-				return (colours[idx].r << 16) |
++				/*
++				 * The X byte is ignored by displays that scan
++				 * out XRGB, but simple-framebuffer's "a8r8g8b8"
++				 * also maps here, and a layer the previous
++				 * stage left blending with per-pixel alpha
++				 * shows nothing for alpha 0. Make it opaque.
++				 */
++				return (0xffU << 24) |
++				       (colours[idx].r << 16) |
+ 				       (colours[idx].g <<  8) |
+ 				       (colours[idx].b <<  0);
+ 			}
+-- 
+2.56.1
+

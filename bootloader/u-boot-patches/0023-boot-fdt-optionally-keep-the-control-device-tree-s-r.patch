@@ -1,0 +1,94 @@
+From 1885473f21e9a8a74b7ee06b5f7c71945715e31a Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 22:28:57 -0500
+Subject: [PATCH 23/25] boot: fdt: optionally keep the control device tree's
+ reserved memory
+
+When bootm gets a device tree other than the control device tree, it
+frees the control device tree's reservations in LMB and reserves those of
+the new tree instead. On a board whose control device tree comes from the
+previous-stage bootloader, those reservations are the memory the firmware
+uses (secure world, co-processors), whatever the OS device tree says. An
+OS device tree that only gets them added in ft_board_setup() has none at
+that point, so while bootm relocates the device tree and the initrd, LMB
+no longer keeps them out of the firmware's memory.
+
+LMB_KEEP_CONTROL_FDT_RESERVED (depends on OF_BOARD) keeps them.
+
+Also, reserving a region that is already reserved with the same flags
+from end to end is no longer reported as an error. bootm reserves the
+regions of the device tree it boots, which with the control device tree
+(or a copy of it) are already reserved from LMB's init. On the MT6835
+tablet this printed 37 "ERROR: reserving fdt memory region failed ...
+-17" on every boot. Overlaps with other flags or ranges are still
+reported.
+---
+ boot/image-fdt.c | 17 +++++++++++++++--
+ lib/Kconfig      | 16 ++++++++++++++++
+ 2 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/boot/image-fdt.c b/boot/image-fdt.c
+index 7098ab06..69d94a9c 100644
+--- a/boot/image-fdt.c
++++ b/boot/image-fdt.c
+@@ -112,6 +112,15 @@ static void boot_fdt_handle_region(u64 addr, u64 size, u32 flags, bool free)
+ 		ret = lmb_alloc_mem(LMB_MEM_ALLOC_ADDR, 0, &rsv_addr, size,
+ 				    flags);
+ 
++	/*
++	 * A region already reserved with the same flags, from end to end, is
++	 * not a conflict: the same device tree (or the control device tree
++	 * the OS one was derived from) reserved it before.
++	 */
++	if (ret == -EEXIST && !free && lmb_is_reserved_flags(rsv_addr, flags) &&
++	    lmb_is_reserved_flags(rsv_addr + size - 1, flags))
++		ret = 0;
++
+ 	if (!ret || ret == -EFAULT) {
+ 		debug("   %s fdt memory region%s: addr=%llx size=%llx flags=%x ret=%ld\n",
+ 		      free ? "free" : "reserve", ret ? " failed" : "",
+@@ -190,8 +199,12 @@ void boot_fdt_add_mem_rsv_regions(const void *fdt_blob)
+ 	if (fdt_check_header(fdt_blob) != 0)
+ 		return;
+ 
+-	/* Remove old regions */
+-	if (gd->fdt_blob != fdt_blob)
++	/*
++	 * Remove old regions, unless they describe memory the firmware uses
++	 * whatever the OS device tree says (LMB_KEEP_CONTROL_FDT_RESERVED).
++	 */
++	if (gd->fdt_blob != fdt_blob &&
++	    !IS_ENABLED(CONFIG_LMB_KEEP_CONTROL_FDT_RESERVED))
+ 		boot_fdt_handle_mem_rsv_regions(gd->fdt_blob, true);
+ 
+ 	boot_fdt_handle_mem_rsv_regions(fdt_blob, false);
+diff --git a/lib/Kconfig b/lib/Kconfig
+index e8654898..ea286847 100644
+--- a/lib/Kconfig
++++ b/lib/Kconfig
+@@ -1363,6 +1363,22 @@ config LMB
+ 	  a malloc() implementation for defining the data structures
+ 	  needed for maintaining the LMB memory map.
+ 
++config LMB_KEEP_CONTROL_FDT_RESERVED
++	bool "Keep the control device tree's reserved memory when booting"
++	depends on LMB && OF_BOARD
++	help
++	  Keep the memory reservations of the control device tree
++	  (/memreserve/ entries and /reserved-memory) in the LMB map when an
++	  OS is booted with a different device tree. Without this option,
++	  bootm swaps them for the reservations of the OS device tree.
++
++	  Select this when the control device tree comes from a previous
++	  stage bootloader and its reservations describe memory that the
++	  firmware uses (secure world, co-processors): U-Boot must not
++	  place the initrd or the device tree there while it prepares the
++	  boot, whatever the OS device tree says, for example one that only
++	  gets those regions added by ft_board_setup().
++
+ config SPL_LMB
+ 	bool "Enable LMB module for SPL"
+ 	depends on SPL && SPL_FRAMEWORK && SPL_SYS_MALLOC
+-- 
+2.56.1
+

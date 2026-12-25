@@ -1,0 +1,107 @@
+From 790c16ef0ed64a35273bd6f8b1bc74cd5d5c5376 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 21:33:44 -0500
+Subject: [PATCH 21/25] arm: mediatek: mt6835: boot menu on the hardware keys
+
+Show U-Boot's boot menu on every boot, with a two-second countdown to
+the first entry (AUTOBOOT_MENU_SHOW, BOOTDELAY 2). The keys are the
+console input (button-kbd with BUTTON_REMAP_PHONE_KEYS): volume up and
+down move, power selects; any key stops the countdown. The USB console
+keeps them as input too.
+
+Entries: Linux (the boot command), Linux with the previous kernel
+(extlinux label "previous" through pxe_label_override), the kernel
+payload in vendor_boot, the USB console, LK's fastboot and a restart.
+bootmenu adds "Exit" for the prompt.
+
+Tested by the user: Vol- stopped the countdown, Vol-/Vol+ moved to
+"Linux, previous kernel", power selected it, and extlinux booted
+/boot/xt2575.prev/Image.
+---
+ arch/arm/mach-mediatek/mt6835/init.c |  7 +++++++
+ board/mediatek/mt6835/mt6835.env     | 15 ++++++++++++++-
+ configs/mt6835_defconfig             |  8 +++++---
+ 3 files changed, 26 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index 34a5a8a8..b417def1 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -443,6 +443,13 @@ int board_late_init(void)
+ 		env_set("stdout", "serial,vidconsole");
+ 		env_set("stderr", "serial,vidconsole");
+ 	}
++	/*
++	 * The keys are the only input on the device itself: volume up/down
++	 * and power act as Up, Down and Enter (BUTTON_REMAP_PHONE_KEYS),
++	 * enough for the boot menu.
++	 */
++	if (IS_ENABLED(CONFIG_BUTTON_KEYBOARD))
++		env_set("stdin", "serial,button-kbd");
+ 
+ 	if (chosen < 0)
+ 		return 0;
+diff --git a/board/mediatek/mt6835/mt6835.env b/board/mediatek/mt6835/mt6835.env
+index 53d3433a..560e51e0 100644
+--- a/board/mediatek/mt6835/mt6835.env
++++ b/board/mediatek/mt6835/mt6835.env
+@@ -50,10 +50,23 @@ fastboot_lk=
+  */
+ usb_console=
+ 	echo Console on USB: waiting for the host to open the port;
+-	setenv stdin serial,usbacm;
++	setenv stdin serial,button-kbd,usbacm;
+ 	setenv stdout serial,vidconsole,usbacm;
+ 	setenv stderr serial,vidconsole,usbacm
+ 
++/*
++ * Boot menu, shown on every boot for "bootdelay" seconds (2) with the
++ * first entry as the default. Any key stops the countdown; volume up and
++ * down move, power selects. "U-Boot console" (added by bootmenu) leaves
++ * the menu for the prompt, which is only usable over the USB console.
++ */
++bootmenu_0=Linux=run bootcmd
++bootmenu_1=Linux, previous kernel=setenv pxe_label_override previous; run bootcmd
++bootmenu_2=Linux from vendor_boot (payload)=run boot_payload
++bootmenu_3=USB console=run usb_console
++bootmenu_4=LK fastboot=run fastboot_lk
++bootmenu_5=Restart=reset
++
+ /*
+  * One-shot test hook for bring-up. Linux writes test_magic to test_flag
+  * (the last word of the unused ramoops ftrace zone) and reboots; U-Boot
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index 7ad511f8..0df6dc1c 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -15,11 +15,12 @@ CONFIG_DEBUG_UART_CLOCK=0
+ CONFIG_DEBUG_UART=y
+ CONFIG_FIT=y
+ CONFIG_SUPPORT_RAW_INITRD=y
+-CONFIG_BOOTDELAY=0
++CONFIG_AUTOBOOT_MENU_SHOW=y
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ # CONFIG_DISPLAY_CPUINFO is not set
+ CONFIG_BOARD_LATE_INIT=y
+ CONFIG_HUSH_PARSER=y
++CONFIG_CMD_BOOTMENU=y
+ CONFIG_CMD_GPIO=y
+ CONFIG_CMD_PART=y
+ CONFIG_CMD_UFS=y
+@@ -31,10 +32,11 @@ CONFIG_EFI_PARTITION=y
+ CONFIG_OF_LIVE=y
+ CONFIG_OF_BOARD=y
+ # CONFIG_NET is not set
+-CONFIG_BUTTON=y
++CONFIG_BUTTON_REMAP_PHONE_KEYS=y
+ CONFIG_BUTTON_MTK_PMIC=y
+-CONFIG_BUTTON_GPIO=y
+ CONFIG_CLK=y
++CONFIG_DM_KEYBOARD=y
++CONFIG_BUTTON_KEYBOARD=y
+ # CONFIG_MMC is not set
+ CONFIG_PHY=y
+ CONFIG_PHY_MTK_TPHY=y
+-- 
+2.56.1
+

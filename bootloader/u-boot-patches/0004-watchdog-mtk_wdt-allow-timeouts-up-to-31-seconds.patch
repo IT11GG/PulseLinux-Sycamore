@@ -1,0 +1,42 @@
+From 395b5d744a05e0d32d871a0b5727b8f1447e9e6e Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 18:53:02 -0500
+Subject: [PATCH 04/25] watchdog: mtk_wdt: allow timeouts up to 31 seconds
+
+The timeout field of WDT_LENGTH (bits 15:5) is 11 bits wide, and Linux's
+mtk_wdt programs up to 31 s (1984 counts of 1/64 s) on every MediaTek
+watchdog it supports. Clamp at 31 s instead of 15.98 s, so U-Boot can
+hand over a watchdog with the same margin the vendor bootloaders leave
+(LK on MT6835 programs about 30 s) to a kernel that takes over the
+watchdog late in its boot.
+---
+ drivers/watchdog/mtk_wdt.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index 3c7e043c..7cdc8f8a 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -85,15 +85,16 @@ static void mtk_wdt_set_timeout(struct udevice *dev, u64 timeout_ms)
+ 	 * We want the ceiling after dividing timeout_ms by 15.625 ms
+ 	 * We add 15624 prior to the divide to implement the ceiling
+ 	 * We prevent over-flow by clamping the timeout_ms value here
+-	 *  as the maximum WDT_LENGTH counts is 1023 -> 15.984375 sec
++	 *  to 31 sec (1984 counts), the maximum Linux's mtk_wdt uses for
++	 *  every MediaTek watchdog: the count field is 11 bits wide
+ 	 * We also enforce a minimum of 1 count
+ 	 * Many watchdog peripherals have a self-imposed count of 1
+ 	 *  that is added to the register counts.
+ 	 *  The MediaTek docs lack details to know if this is the case here.
+ 	 *  So we enforce a minimum of 1 to guarantee operation.
+ 	 */
+-	if (timeout_ms > 15984)
+-		timeout_ms = 15984;
++	if (timeout_ms > 31000)
++		timeout_ms = 31000;
+ 
+ 	timeout_us = timeout_ms * 1000;
+ 	timeout_cc = (15624 + timeout_us) / 15625;
+-- 
+2.56.1
+

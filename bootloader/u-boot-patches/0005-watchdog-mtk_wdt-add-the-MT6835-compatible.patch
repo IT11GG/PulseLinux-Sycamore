@@ -1,0 +1,28 @@
+From d480b6df5711a8124452fb9e61076f99a9bd61ad Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 18:53:02 -0500
+Subject: [PATCH 05/25] watchdog: mtk_wdt: add the MT6835 compatible
+
+The MT6835 TOPRGU watchdog is programmed like the other MediaTek
+watchdogs this driver handles; its devicetree node only carries the
+"mediatek,mt6835-wdt" compatible (no MT6589 fallback, because the Linux
+driver has no reset data for it).
+---
+ drivers/watchdog/mtk_wdt.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index 7cdc8f8a..3a6a7cb4 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -145,6 +145,7 @@ static const struct wdt_ops mtk_wdt_ops = {
+ static const struct udevice_id mtk_wdt_ids[] = {
+ 	{ .compatible = "mediatek,wdt"},
+ 	{ .compatible = "mediatek,mt6589-wdt"},
++	{ .compatible = "mediatek,mt6835-wdt" },
+ 	{ .compatible = "mediatek,mt7986-wdt" },
+ 	{ .compatible = "mediatek,mt8188-wdt" },
+ 	{ .compatible = "mediatek,mt8195-wdt" },
+-- 
+2.56.1
+

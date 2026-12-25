@@ -1,0 +1,239 @@
+From 08779af6e6dd85952a41f77d1dd8460a9d00e5c2 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 18:25:28 -0500
+Subject: [PATCH 01/25] serial: add a console in a Linux ramoops console zone
+
+Phones and tablets often have no reachable UART. Write the console into
+the console zone of the Linux ramoops region instead, in the format of
+Linux's persistent_ram_buffer (signature, start, size, ring). After a
+warm reset, which keeps DRAM, the next Linux boot shows the text as
+/sys/fs/pstore/console-ramoops-0.
+
+All state lives in the zone header, so the output continues across
+relocation and from the debug UART to the driver-model device. The zone
+is reset once per U-Boot run; the flag lives in .data because .bss is
+cleared after relocation. The zone must be mapped non-cacheable so the
+text reaches DRAM even when U-Boot hangs and a watchdog resets the SoC.
+---
+ drivers/serial/Kconfig         |  34 ++++++++
+ drivers/serial/Makefile        |   1 +
+ drivers/serial/serial_pstore.c | 143 +++++++++++++++++++++++++++++++++
+ 3 files changed, 178 insertions(+)
+ create mode 100644 drivers/serial/serial_pstore.c
+
+diff --git a/drivers/serial/Kconfig b/drivers/serial/Kconfig
+index 9ebc251d..588da710 100644
+--- a/drivers/serial/Kconfig
++++ b/drivers/serial/Kconfig
+@@ -371,6 +371,14 @@ config DEBUG_UART_ARM_DCC
+ 	  This port is available at least on ARMv6, ARMv7, ARMv8 and XScale
+ 	  architectures.
+ 
++config DEBUG_UART_PSTORE
++	bool "Linux ramoops console zone"
++	depends on SERIAL_PSTORE
++	help
++	  Select this to write the debug UART output into the Linux ramoops
++	  console zone of the serial_pstore driver. This gives output from
++	  the first instructions on devices without any UART.
++
+ config DEBUG_MVEBU_A3700_UART
+ 	bool "Marvell Armada 3700"
+ 	depends on MVEBU_A3700_UART
+@@ -691,6 +699,32 @@ config ARM_DCC
+ 	help
+ 	  Select this to enable using the ARM DCC as a form of UART.
+ 
++config SERIAL_PSTORE
++	bool "Console in a Linux ramoops (pstore) console zone"
++	depends on DM_SERIAL
++	help
++	  Write the console into the console zone of a Linux ramoops region,
++	  in the format Linux's pstore/ram backend reads. After a warm reset
++	  that keeps DRAM, the next Linux boot shows U-Boot's output as
++	  /sys/fs/pstore/console-ramoops-0. Meant for devices without a UART,
++	  such as phones and tablets. The zone must be mapped non-cacheable.
++	  The output is write-only: there is no input.
++
++config SERIAL_PSTORE_ADDR
++	hex "Physical address of the ramoops console zone"
++	depends on SERIAL_PSTORE
++	help
++	  Address of the console zone, not of the whole ramoops region:
++	  Linux places the dmesg zones first (ramoops size minus the
++	  console, pmsg and ftrace sizes), then the console zone.
++
++config SERIAL_PSTORE_SIZE
++	hex "Size of the ramoops console zone"
++	depends on SERIAL_PSTORE
++	default 0x40000
++	help
++	  Size of the console zone, ramoops' console_size.
++
+ config ATMEL_USART
+ 	bool "Atmel USART support"
+ 	depends on ARCH_AT91
+diff --git a/drivers/serial/Makefile b/drivers/serial/Makefile
+index 44fb2170..dba6e7b6 100644
+--- a/drivers/serial/Makefile
++++ b/drivers/serial/Makefile
+@@ -16,6 +16,7 @@ obj-$(CONFIG_ALTERA_UART) += altera_uart.o
+ obj-$(CONFIG_ALTERA_JTAG_UART) += altera_jtag_uart.o
+ obj-$(CONFIG_AR933X_UART) += serial_ar933x.o
+ obj-$(CONFIG_ARM_DCC) += arm_dcc.o
++obj-$(CONFIG_SERIAL_PSTORE) += serial_pstore.o
+ obj-$(CONFIG_ATMEL_USART) += atmel_usart.o
+ obj-$(CONFIG_BCM6345_SERIAL) += serial_bcm6345.o
+ obj-$(CONFIG_COREBOOT_SERIAL) += serial_coreboot.o
+diff --git a/drivers/serial/serial_pstore.c b/drivers/serial/serial_pstore.c
+new file mode 100644
+index 00000000..939798d5
+--- /dev/null
++++ b/drivers/serial/serial_pstore.c
+@@ -0,0 +1,143 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Console output into a Linux ramoops (pstore/ram) console zone.
++ *
++ * Devices without a UART can still show U-Boot's console: the text is
++ * written into the console zone of the ramoops region in the format of
++ * Linux's persistent_ram_buffer, so after a warm reset (which keeps DRAM)
++ * the next Linux boot shows it as /sys/fs/pstore/console-ramoops-0.
++ *
++ * The zone is a 12-byte header followed by a ring buffer:
++ *   sig   = 0x43474244 ("DBGC"), the console zone's signature
++ *   start = offset of the next byte to write
++ *   size  = number of valid bytes (the whole ring once it has wrapped)
++ * Linux reads the old content as data[start..size) followed by
++ * data[0..start). ECC must be off (ramoops.ecc=0, the default).
++ *
++ * The zone must be mapped non-cacheable (or accessed with the MMU off), so
++ * the text reaches DRAM even if U-Boot hangs and the watchdog resets the
++ * SoC. All state lives in the zone header, so the output survives
++ * relocation and the switch from the debug UART to driver model.
++ *
++ * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
++ */
++
++#include <dm.h>
++#include <serial.h>
++#include <asm/io.h>
++#include <linux/types.h>
++
++#define PSTORE_CONSOLE_SIG	0x43474244
++
++struct pstore_zone {
++	u32 sig;
++	u32 start;
++	u32 size;
++	u8 data[];
++};
++
++/* In .data, not .bss: .bss is cleared after relocation. */
++static bool pstore_zone_reset_done __section(".data");
++
++static struct pstore_zone *pstore_zone(void)
++{
++	return (struct pstore_zone *)(uintptr_t)CONFIG_SERIAL_PSTORE_ADDR;
++}
++
++static u32 pstore_data_size(void)
++{
++	return CONFIG_SERIAL_PSTORE_SIZE - sizeof(struct pstore_zone);
++}
++
++/* Drop whatever an earlier boot left in the zone, once per U-Boot run. */
++static void pstore_zone_reset(void)
++{
++	struct pstore_zone *z = pstore_zone();
++
++	if (pstore_zone_reset_done)
++		return;
++	writel(0, &z->start);
++	writel(0, &z->size);
++	writel(PSTORE_CONSOLE_SIG, &z->sig);
++	pstore_zone_reset_done = true;
++}
++
++static void pstore_zone_putc(char ch)
++{
++	struct pstore_zone *z = pstore_zone();
++	u32 cap = pstore_data_size();
++	u32 start = readl(&z->start);
++	u32 size = readl(&z->size);
++
++	if (start >= cap || size > cap) {
++		start = 0;
++		size = 0;
++	}
++	writeb(ch, &z->data[start]);
++	if (++start == cap)
++		start = 0;
++	if (size < cap)
++		size++;
++	writel(start, &z->start);
++	writel(size, &z->size);
++}
++
++static int serial_pstore_putc(struct udevice *dev, const char ch)
++{
++	pstore_zone_putc(ch);
++
++	return 0;
++}
++
++static int serial_pstore_getc(struct udevice *dev)
++{
++	return -EAGAIN;
++}
++
++static int serial_pstore_pending(struct udevice *dev, bool input)
++{
++	return 0;
++}
++
++static int serial_pstore_probe(struct udevice *dev)
++{
++	pstore_zone_reset();
++
++	return 0;
++}
++
++static const struct dm_serial_ops serial_pstore_ops = {
++	.putc = serial_pstore_putc,
++	.getc = serial_pstore_getc,
++	.pending = serial_pstore_pending,
++};
++
++U_BOOT_DRIVER(serial_pstore) = {
++	.name = "serial_pstore",
++	.id = UCLASS_SERIAL,
++	.probe = serial_pstore_probe,
++	.ops = &serial_pstore_ops,
++	.flags = DM_FLAG_PRE_RELOC,
++};
++
++U_BOOT_DRVINFO(serial_pstore) = {
++	.name = "serial_pstore",
++};
++
++#ifdef CONFIG_DEBUG_UART_PSTORE
++
++#include <debug_uart.h>
++
++static inline void _debug_uart_init(void)
++{
++	pstore_zone_reset();
++}
++
++static inline void _debug_uart_putc(int ch)
++{
++	pstore_zone_putc(ch);
++}
++
++DEBUG_UART_FUNCS
++
++#endif
+-- 
+2.56.1
+

@@ -1,0 +1,434 @@
+From b609744d5a7d25fa95b407d115cec439c9837f92 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 18:25:28 -0500
+Subject: [PATCH 02/25] arm: mediatek: add MT6835 as a second stage after LK
+
+The MT6835 (Dimensity 6300) ships with MediaTek's LK, which starts the
+boot image's kernel at EL1 with the device tree it prepared in x0. Run
+U-Boot in that place, Linux-image header and position independent, and
+use LK's device tree as the control device tree (OF_BOARD).
+
+LK writes the DRAM size into /memory and adds its carve-outs (TF-A, TEE,
+GenieZone, SSPM, SCP, modem, ...) to /reserved-memory, placed according
+to the DRAM size. So the memory map is built from that tree:
+
+- DRAM is mapped normal, except every no-map carve-out, which is not
+  mapped at all so that speculative accesses cannot reach it;
+- the pstore console zone (inside a no-map carve-out) is mapped
+  non-cacheable for the serial_pstore console;
+- U-Boot relocates below the highest address under 4 GiB with
+  MT6835_RELOC_WINDOW bytes free of any reserved-memory region.
+
+The built-in device tree is a placeholder that is never used. Reset goes
+through PSCI SYSTEM_RESET, as Linux does on this SoC.
+
+The defconfig is the first-light configuration: console in the ramoops
+console zone of the moto pad 2026 (0x4811f000), no storage, USB or
+watchdog drivers, and a boot command that prints the board state and
+resets.
+---
+ arch/arm/dts/Makefile                  |   1 +
+ arch/arm/dts/mt6835-lk-chain.dts       |  16 ++
+ arch/arm/mach-mediatek/Kconfig         |  25 +++
+ arch/arm/mach-mediatek/Makefile        |   3 +
+ arch/arm/mach-mediatek/mt6835/Makefile |   3 +
+ arch/arm/mach-mediatek/mt6835/init.c   | 246 +++++++++++++++++++++++++
+ configs/mt6835_defconfig               |  24 +++
+ 7 files changed, 318 insertions(+)
+ create mode 100644 arch/arm/dts/mt6835-lk-chain.dts
+ create mode 100644 arch/arm/mach-mediatek/mt6835/Makefile
+ create mode 100644 arch/arm/mach-mediatek/mt6835/init.c
+ create mode 100644 configs/mt6835_defconfig
+
+diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
+index 22f10c8e..098f6c8c 100644
+--- a/arch/arm/dts/Makefile
++++ b/arch/arm/dts/Makefile
+@@ -1055,6 +1055,7 @@ mt8391-genio-720-evk-ufs-edp-dtbs := mt8391-genio-720-evk.dtb \
+ 				     mt8371-genio-common-edp.dtbo
+ 
+ dtb-$(CONFIG_ARCH_MEDIATEK) += \
++	mt6835-lk-chain.dtb \
+ 	mt7622-rfb.dtb \
+ 	mt7623a-unielec-u7623-02-emmc.dtb \
+ 	mt7622-bananapi-bpi-r64.dtb \
+diff --git a/arch/arm/dts/mt6835-lk-chain.dts b/arch/arm/dts/mt6835-lk-chain.dts
+new file mode 100644
+index 00000000..34a8eb32
+--- /dev/null
++++ b/arch/arm/dts/mt6835-lk-chain.dts
+@@ -0,0 +1,16 @@
++// SPDX-License-Identifier: GPL-2.0+ OR MIT
++/*
++ * Placeholder for MT6835 devices chainloaded by the vendor's LK. U-Boot
++ * does not use this tree: board_fdt_blob_setup() replaces it with the
++ * device tree LK passes in x0, which carries the DRAM size and the
++ * reserved-memory carve-outs LK placed.
++ */
++
++/dts-v1/;
++
++/ {
++	model = "MediaTek MT6835 (device tree from the previous bootloader)";
++	compatible = "mediatek,mt6835";
++	#address-cells = <2>;
++	#size-cells = <2>;
++};
+diff --git a/arch/arm/mach-mediatek/Kconfig b/arch/arm/mach-mediatek/Kconfig
+index cd841098..80d1676b 100644
+--- a/arch/arm/mach-mediatek/Kconfig
++++ b/arch/arm/mach-mediatek/Kconfig
+@@ -75,6 +75,19 @@ config TARGET_MT7988
+ 	  including UART, SPI, SPI flash, USB3.0, MMC, NAND, SNFI, PWM, PCIe,
+ 	  10 Gigabit Ethernet , I2C, and PCIe.
+ 
++config TARGET_MT6835
++	bool "MediaTek MT6835 SoC"
++	select ARM64
++	select LINUX_KERNEL_IMAGE_HEADER
++	help
++	  The MediaTek MT6835 (Dimensity 6300) is an ARM64-based phone and
++	  tablet SoC with two Cortex-A76 and six Cortex-A55 cores. U-Boot
++	  runs as a second-stage bootloader: the vendor's LK starts it like
++	  a Linux kernel at EL1, with the device tree it prepared in x0.
++	  That device tree is used as U-Boot's control device tree, and it
++	  is the only source of the DRAM size and of the memory carve-outs
++	  of the secure world and the coprocessors.
++
+ config TARGET_MT8183
+ 	bool "MediaTek MT8183 SoC"
+ 	select ARM64
+@@ -214,6 +227,18 @@ config SYS_CONFIG_NAME
+ 	default "mt8516" if TARGET_MT8516
+ 	default "mt8518" if TARGET_MT8518
+ 
++config MT6835_RELOC_WINDOW
++	hex "Free memory window below U-Boot's relocation address"
++	depends on TARGET_MT6835
++	default 0x8000000
++	help
++	  U-Boot relocates itself below the highest address under 4 GiB
++	  that has this much memory free of /reserved-memory regions below
++	  it. The window must hold U-Boot, its heap and its page tables.
++
++config LNX_KRNL_IMG_TEXT_OFFSET_BASE
++	default TEXT_BASE if TARGET_MT6835
++
+ config MTK_BROM_HEADER_INFO
+ 	string
+ 	default "media=nor" if TARGET_MT8518 || TARGET_MT8512 || TARGET_MT7629
+diff --git a/arch/arm/mach-mediatek/Makefile b/arch/arm/mach-mediatek/Makefile
+index 661fc0b8..0fb1324b 100644
+--- a/arch/arm/mach-mediatek/Makefile
++++ b/arch/arm/mach-mediatek/Makefile
+@@ -1,6 +1,8 @@
+ # SPDX-License-Identifier:	GPL-2.0
+ 
++ifndef CONFIG_TARGET_MT6835
+ obj-$(CONFIG_ARM64) += armv8-mem-map.o
++endif
+ obj-y	+= cpu.o
+ obj-$(CONFIG_MTK_TZ_MOVABLE)	+= tzcfg.o
+ obj-$(CONFIG_XPL_BUILD)	+= spl.o
+@@ -13,6 +15,7 @@ obj-$(CONFIG_TARGET_MT7981) += mt7981/
+ obj-$(CONFIG_TARGET_MT7986) += mt7986/
+ obj-$(CONFIG_TARGET_MT7987) += mt7987/
+ obj-$(CONFIG_TARGET_MT7988) += mt7988/
++obj-$(CONFIG_TARGET_MT6835) += mt6835/
+ obj-$(CONFIG_TARGET_MT8183) += mt8183/
+ obj-$(CONFIG_TARGET_MT8188) += mt8188/
+ obj-$(CONFIG_TARGET_MT8189) += mt8189/
+diff --git a/arch/arm/mach-mediatek/mt6835/Makefile b/arch/arm/mach-mediatek/mt6835/Makefile
+new file mode 100644
+index 00000000..c4c18206
+--- /dev/null
++++ b/arch/arm/mach-mediatek/mt6835/Makefile
+@@ -0,0 +1,3 @@
++# SPDX-License-Identifier: GPL-2.0+
++
++obj-y += init.o
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+new file mode 100644
+index 00000000..3ed7b025
+--- /dev/null
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * MediaTek MT6835 as a second-stage bootloader after the vendor's LK.
++ *
++ * LK enters U-Boot like a Linux kernel: at EL1, MMU off, x0 = the device
++ * tree it prepared. That device tree is U-Boot's control device tree. LK
++ * writes the DRAM size into /memory and adds the carve-outs of the secure
++ * world and the coprocessors (TF-A, TEE, GenieZone, SSPM, SCP, modem, ...)
++ * to /reserved-memory; their placement depends on the DRAM size, so U-Boot
++ * takes all of it from there instead of from a built-in table.
++ *
++ * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
++ */
++
++#include <cpu_func.h>
++#include <errno.h>
++#include <fdt_support.h>
++#include <fdtdec.h>
++#include <init.h>
++#include <log.h>
++#include <asm/armv8/mmu.h>
++#include <asm/global_data.h>
++#include <asm/system.h>
++#include <linux/kernel.h>
++#include <linux/libfdt.h>
++#include <linux/sizes.h>
++
++DECLARE_GLOBAL_DATA_PTR;
++
++#define MT6835_MAX_RESERVED	64
++#define MT6835_MAX_MM_REGIONS	(2 * MT6835_MAX_RESERVED + 8)
++
++struct mt6835_range {
++	u64 start;
++	u64 end;
++	bool nomap;
++};
++
++/*
++ * Filled in by dram_init() before relocation; relocation copies .data, so
++ * the page tables set up after relocation see the same map.
++ */
++static struct mm_region mt6835_mem_map[MT6835_MAX_MM_REGIONS] __section(".data");
++struct mm_region *mem_map = mt6835_mem_map;
++
++static struct mt6835_range mt6835_rsv[MT6835_MAX_RESERVED] __section(".data");
++static int mt6835_nr_rsv __section(".data");
++
++int board_fdt_blob_setup(void **fdtp)
++{
++	void *fdt = (void *)get_prev_bl_fdt_addr();
++
++	if (fdt_check_header(fdt))
++		return -ENXIO;
++	*fdtp = fdt;
++
++	return 0;
++}
++
++/* Collect every /reserved-memory child with a reg property. */
++static void mt6835_parse_reserved(const void *fdt)
++{
++	int parent, node, na, ns, len;
++
++	mt6835_nr_rsv = 0;
++	parent = fdt_path_offset(fdt, "/reserved-memory");
++	if (parent < 0)
++		return;
++	na = fdt_address_cells(fdt, parent);
++	ns = fdt_size_cells(fdt, parent);
++
++	fdt_for_each_subnode(node, fdt, parent) {
++		const fdt32_t *reg = fdt_getprop(fdt, node, "reg", &len);
++		struct mt6835_range *r;
++		u64 size;
++
++		if (!reg || len < (na + ns) * (int)sizeof(*reg))
++			continue;
++		if (mt6835_nr_rsv == MT6835_MAX_RESERVED) {
++			log_err("too many reserved-memory regions\n");
++			break;
++		}
++		size = fdt_read_number(reg + na, ns);
++		if (!size)
++			continue;
++		r = &mt6835_rsv[mt6835_nr_rsv++];
++		r->start = fdt_read_number(reg, na);
++		r->end = r->start + size;
++		r->nomap = !!fdt_getprop(fdt, node, "no-map", NULL);
++	}
++}
++
++static int mt6835_add_region(int i, u64 start, u64 end, u64 attrs)
++{
++	if (start >= end)
++		return i;
++	/* Merge with the previous region if it continues it. */
++	if (i > 1 && mt6835_mem_map[i - 1].attrs == attrs &&
++	    mt6835_mem_map[i - 1].phys + mt6835_mem_map[i - 1].size == start) {
++		mt6835_mem_map[i - 1].size += end - start;
++		return i;
++	}
++	if (i >= MT6835_MAX_MM_REGIONS - 1) {
++		log_err("too many MMU regions\n");
++		return i;
++	}
++	mt6835_mem_map[i].phys = start;
++	mt6835_mem_map[i].virt = start;
++	mt6835_mem_map[i].size = end - start;
++	mt6835_mem_map[i].attrs = attrs;
++
++	return i + 1;
++}
++
++static bool mt6835_in_nomap(u64 addr)
++{
++	int i;
++
++	for (i = 0; i < mt6835_nr_rsv; i++)
++		if (mt6835_rsv[i].nomap && addr >= mt6835_rsv[i].start &&
++		    addr < mt6835_rsv[i].end)
++			return true;
++
++	return false;
++}
++
++/*
++ * Map the peripherals and DRAM, leaving out every no-map carve-out: the
++ * secure world's and the coprocessors' memory must not be mapped at all,
++ * or speculative accesses could reach it. The pstore console zone, which
++ * sits inside a no-map carve-out, is mapped non-cacheable so that the text
++ * written there reaches DRAM without cache maintenance.
++ */
++static void mt6835_build_mem_map(void)
++{
++	const u64 normal = PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE;
++	const u64 nc = PTE_BLOCK_MEMTYPE(MT_NORMAL_NC) | PTE_BLOCK_INNER_SHARE |
++		       PTE_BLOCK_PXN | PTE_BLOCK_UXN;
++	u64 dram_start = gd->ram_base, dram_end = gd->ram_base + gd->ram_size;
++	u64 con_start = 0, con_end = 0, pos, next;
++	int i = 0, j;
++
++	mt6835_mem_map[i].phys = 0;
++	mt6835_mem_map[i].virt = 0;
++	mt6835_mem_map[i].size = dram_start;
++	mt6835_mem_map[i].attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
++				  PTE_BLOCK_NON_SHARE | PTE_BLOCK_PXN |
++				  PTE_BLOCK_UXN;
++	i++;
++
++#ifdef CONFIG_SERIAL_PSTORE
++	con_start = CONFIG_SERIAL_PSTORE_ADDR;
++	con_end = con_start + CONFIG_SERIAL_PSTORE_SIZE;
++#endif
++
++	/*
++	 * Walk DRAM from boundary to boundary; each step ends at the nearest
++	 * carve-out or console-zone edge after pos.
++	 */
++	for (pos = dram_start; pos < dram_end; pos = next) {
++		next = dram_end;
++		for (j = 0; j < mt6835_nr_rsv; j++) {
++			if (mt6835_rsv[j].start > pos && mt6835_rsv[j].start < next)
++				next = mt6835_rsv[j].start;
++			if (mt6835_rsv[j].end > pos && mt6835_rsv[j].end < next)
++				next = mt6835_rsv[j].end;
++		}
++		if (con_start > pos && con_start < next)
++			next = con_start;
++		if (con_end > pos && con_end < next)
++			next = con_end;
++
++		if (pos >= con_start && pos < con_end)
++			i = mt6835_add_region(i, pos, next, nc);
++		else if (!mt6835_in_nomap(pos))
++			i = mt6835_add_region(i, pos, next, normal);
++	}
++
++	/* Terminator */
++	mt6835_mem_map[i].size = 0;
++	mt6835_mem_map[i].attrs = 0;
++}
++
++int dram_init(void)
++{
++	int ret;
++
++	ret = fdtdec_setup_mem_size_base();
++	if (ret)
++		return ret;
++
++	mt6835_parse_reserved(gd->fdt_blob);
++	mt6835_build_mem_map();
++
++	return 0;
++}
++
++int dram_init_banksize(void)
++{
++	return fdtdec_setup_memory_banksize();
++}
++
++/*
++ * Relocate below the highest address under 4 GiB (some DMA masters only
++ * reach 32 bits) that has CONFIG_MT6835_RELOC_WINDOW bytes free of every
++ * reserved-memory region, mapped or not, below it.
++ */
++phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
++{
++	u64 top = min_t(u64, gd->ram_top, SZ_4G);
++	u64 window = CONFIG_MT6835_RELOC_WINDOW;
++	bool moved;
++	int i;
++
++	do {
++		moved = false;
++		for (i = 0; i < mt6835_nr_rsv; i++) {
++			if (mt6835_rsv[i].start < top &&
++			    mt6835_rsv[i].end > top - window) {
++				top = mt6835_rsv[i].start;
++				moved = true;
++			}
++		}
++	} while (moved && top > gd->ram_base + window);
++
++	return top;
++}
++
++int board_init(void)
++{
++	int i;
++
++	printf("MT6835: %d reserved-memory regions, relocated below %#llx\n",
++	       mt6835_nr_rsv, (u64)gd->ram_top);
++	for (i = 0; mem_map[i].size || mem_map[i].attrs; i++)
++		debug("  mmu %2d: %#011llx-%#011llx attrs %#llx\n", i,
++		      mem_map[i].phys, mem_map[i].phys + mem_map[i].size,
++		      mem_map[i].attrs);
++
++	return 0;
++}
++
++void reset_cpu(void)
++{
++	psci_system_reset();
++}
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+new file mode 100644
+index 00000000..11cdada9
+--- /dev/null
++++ b/configs/mt6835_defconfig
+@@ -0,0 +1,24 @@
++CONFIG_ARM=y
++CONFIG_SKIP_LOWLEVEL_INIT=y
++CONFIG_POSITION_INDEPENDENT=y
++CONFIG_ARCH_MEDIATEK=y
++CONFIG_SYS_MALLOC_LEN=0x2000000
++CONFIG_NR_DRAM_BANKS=1
++CONFIG_DEFAULT_DEVICE_TREE="mt6835-lk-chain"
++CONFIG_TARGET_MT6835=y
++CONFIG_SYS_LOAD_ADDR=0x60000000
++CONFIG_DEBUG_UART_BASE=0x4811f000
++CONFIG_DEBUG_UART_CLOCK=0
++CONFIG_DEBUG_UART=y
++CONFIG_BOOTDELAY=0
++CONFIG_USE_BOOTCOMMAND=y
++CONFIG_BOOTCOMMAND="echo xt2575: first light; bdinfo; dm tree; dm uclass; fdt addr ${fdtcontroladdr}; fdt print /memory; fdt print /chosen; printenv; echo xt2575: resetting; reset"
++CONFIG_SAVE_PREV_BL_FDT_ADDR=y
++# CONFIG_DISPLAY_CPUINFO is not set
++CONFIG_OF_BOARD=y
++# CONFIG_NET is not set
++# CONFIG_MMC is not set
++CONFIG_DM_SERIAL=y
++CONFIG_DEBUG_UART_ANNOUNCE=y
++CONFIG_SERIAL_PSTORE=y
++CONFIG_SERIAL_PSTORE_ADDR=0x4811f000
+-- 
+2.56.1
+

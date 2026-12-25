@@ -1,0 +1,48 @@
+From f3e0876f02eb413623c73a231d03637fd21cbae7 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 22:33:22 -0500
+Subject: [PATCH 24/25] boot: android: copy an uncompressed kernel to
+ kernel_addr_r too
+
+With ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR, a compressed kernel is
+decompressed to kernel_addr_r, but an uncompressed one is executed in
+place, one page into the boot image. For an arm64 Image that is not a
+2 MiB aligned address, so bootm moves the kernel up to the next 2 MiB
+boundary, image_size bytes including its BSS, which overwrites the
+ramdisk and the device tree that follow the kernel in the boot image.
+
+Seen on an MT6835 tablet with "fastboot boot" of a header version 2 image
+(19 MiB Image, 2.4 MiB ramdisk, device tree): the image was downloaded to
+0xa0000000, the kernel was "XIP" at 0xa0000800, and after the move bootm
+stopped with "ERROR: image is not a fdt" and "FDT creation failed!".
+
+Copy an uncompressed kernel to kernel_addr_r as well when the image's
+load addresses are ignored.
+---
+ boot/image-android.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/boot/image-android.c b/boot/image-android.c
+index 7740cae8..2ac45864 100644
+--- a/boot/image-android.c
++++ b/boot/image-android.c
+@@ -342,7 +342,15 @@ static ulong android_image_get_kernel_addr(struct andr_image_data *img_data,
+ 	 */
+ 	if (img_data->kernel_addr  == ANDROID_IMAGE_DEFAULT_KERNEL_ADDR ||
+ 	    IS_ENABLED(CONFIG_ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR)) {
+-		if (comp == IH_COMP_NONE)
++		/*
++		 * With ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR, an uncompressed
++		 * kernel is copied to kernel_addr_r as well. Executed in place,
++		 * it sits one page into the image, and bootm moves an arm64
++		 * Image from there up to the next 2 MiB boundary, over the
++		 * ramdisk and device tree that follow it in the image.
++		 */
++		if (comp == IH_COMP_NONE &&
++		    !IS_ENABLED(CONFIG_ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR))
+ 			return img_data->kernel_ptr;
+ 		return env_get_ulong("kernel_addr_r", 16, 0);
+ 	}
+-- 
+2.56.1
+

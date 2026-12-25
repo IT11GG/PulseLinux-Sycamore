@@ -1,0 +1,189 @@
+From 4dff9fb3ba723d902ac26628a02a7e793e077a2e Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 19:24:32 -0500
+Subject: [PATCH 07/25] arm: mediatek: mt6835: console on LK's framebuffer;
+ watchdog
+
+LK leaves its boot framebuffer scanning out and describes it in /chosen
+"atag,videolfb": a little-endian structure of its own (u64 address,
+u32 LCM found, u32 frame rate, u32 size, panel name), without the
+geometry. Add a simple-framebuffer node for it at the root of the live
+tree, with the geometry from a per-board table (sycamore: 1600x2560,
+stride 6400, a8r8g8b8, rotated 180 degrees like its panel), and bind it.
+The node is only in the live tree; the flat tree passed on to Linux
+stays as LK made it, so Linux keeps its own display driver. A reg under
+/chosen is not translatable in U-Boot, hence the root.
+
+When a video device probes, the console goes to it as well as to the
+pstore zone. The defconfig enables the live tree, simplefb, 180-degree
+console rotation, the 16x32 font and white on black, and the MT6835
+watchdog with a 31 s timeout: U-Boot takes over LK's TOPRGU watchdog and
+hands it on running, with the margin LK gives, to Linux's mtk_wdt.
+---
+ arch/arm/mach-mediatek/mt6835/init.c | 94 ++++++++++++++++++++++++++++
+ configs/mt6835_defconfig             | 10 +++
+ 2 files changed, 104 insertions(+)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index f411a3dc..76694efe 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -19,6 +19,11 @@
+ #include <fdtdec.h>
+ #include <init.h>
+ #include <log.h>
++#include <dm/lists.h>
++#include <dm/uclass.h>
++#include <dm/ofnode.h>
++#include <dm/root.h>
++#include <linux/unaligned/le_byteshift.h>
+ #include <asm/armv8/mmu.h>
+ #include <asm/global_data.h>
+ #include <asm/system.h>
+@@ -227,6 +232,85 @@ phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
+ 	return top;
+ }
+ 
++/*
++ * Panels LK leaves scanning out its framebuffer. LK's /chosen
++ * "atag,videolfb" gives the buffer's address and size but not its
++ * geometry, so that comes from here, by the board's root compatible.
++ * rot is U-Boot's console rotation (2 = 180 degrees), matching the panel's
++ * mounting (its "rotation" property in the kernel devicetree).
++ */
++struct mt6835_lk_fb {
++	const char *compatible;
++	u32 width, height, stride, rot;
++	const char *format;
++};
++
++static const struct mt6835_lk_fb mt6835_lk_fbs[] = {
++	{ "lenovo,sycamore", 1600, 2560, 6400, 2, "a8r8g8b8" },
++};
++
++/*
++ * Show the console on the framebuffer LK left scanning out. LK's
++ * "atag,videolfb" is its own little-endian structure, not devicetree
++ * cells: u64 buffer address, u32 "LCM found", u32 frame rate, u32 buffer
++ * size, then the panel name. The simple-framebuffer node goes into the live
++ * tree only, at its root; the flat tree that is passed on to Linux stays as LK made it,
++ * so Linux keeps driving the display with its own driver.
++ */
++static void mt6835_lk_fb_setup(void)
++{
++	const struct mt6835_lk_fb *fb = NULL;
++	ofnode chosen, node;
++	const u8 *lfb;
++	fdt32_t reg[4];
++	char name[32];
++	u64 base;
++	u32 size;
++	int i, len, ret;
++
++	if (!IS_ENABLED(CONFIG_VIDEO_SIMPLE) || !of_live_active())
++		return;
++	for (i = 0; i < ARRAY_SIZE(mt6835_lk_fbs); i++)
++		if (ofnode_device_is_compatible(ofnode_root(),
++						mt6835_lk_fbs[i].compatible))
++			fb = &mt6835_lk_fbs[i];
++	if (!fb)
++		return;
++
++	chosen = ofnode_path("/chosen");
++	lfb = ofnode_read_prop(chosen, "atag,videolfb", &len);
++	if (!lfb || len < 20 || get_unaligned_le32(lfb + 8) != 1)
++		return;
++	base = get_unaligned_le64(lfb);
++	size = get_unaligned_le32(lfb + 16);
++	if (!base || size < fb->stride * fb->height) {
++		log_warning("LK framebuffer %#llx+%#x too small\n", base, size);
++		return;
++	}
++
++	snprintf(name, sizeof(name), "framebuffer@%llx", base);
++	/* At the root: U-Boot cannot translate a reg under /chosen. */
++	ret = ofnode_add_subnode(ofnode_root(), name, &node);
++	if (ret && ret != -EEXIST)
++		goto err;
++	reg[0] = cpu_to_fdt32(upper_32_bits(base));
++	reg[1] = cpu_to_fdt32(lower_32_bits(base));
++	reg[2] = cpu_to_fdt32(0);
++	reg[3] = cpu_to_fdt32(fb->stride * fb->height);
++	ret = ofnode_write_string(node, "compatible", "simple-framebuffer");
++	ret = ret ?: ofnode_write_prop(node, "reg", reg, sizeof(reg), true);
++	ret = ret ?: ofnode_write_u32(node, "width", fb->width);
++	ret = ret ?: ofnode_write_u32(node, "height", fb->height);
++	ret = ret ?: ofnode_write_u32(node, "stride", fb->stride);
++	ret = ret ?: ofnode_write_u32(node, "rot", fb->rot);
++	ret = ret ?: ofnode_write_string(node, "format", fb->format);
++	ret = ret ?: lists_bind_fdt(dm_root(), node, NULL, NULL, false);
++	if (!ret)
++		return;
++err:
++	log_err("LK framebuffer: %d\n", ret);
++}
++
+ int board_init(void)
+ {
+ 	int i;
+@@ -238,6 +322,8 @@ int board_init(void)
+ 		      mem_map[i].phys, mem_map[i].phys + mem_map[i].size,
+ 		      mem_map[i].attrs);
+ 
++	mt6835_lk_fb_setup();
++
+ 	return 0;
+ }
+ 
+@@ -268,8 +354,16 @@ int board_late_init(void)
+ 	const void *fdt = gd->fdt_blob;
+ 	int chosen = fdt_path_offset(fdt, "/chosen");
+ 	u64 start, end, fit_size;
++	struct udevice *vdev;
+ 	const void *fit;
+ 
++	/* The console also goes to the screen when there is one. */
++	if (IS_ENABLED(CONFIG_VIDEO) &&
++	    !uclass_first_device_err(UCLASS_VIDEO, &vdev)) {
++		env_set("stdout", "serial,vidconsole");
++		env_set("stderr", "serial,vidconsole");
++	}
++
+ 	if (chosen < 0)
+ 		return 0;
+ 	start = mt6835_chosen_u64(fdt, chosen, "linux,initrd-start");
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index f7ab5927..4dfcd213 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -8,6 +8,7 @@ CONFIG_DEFAULT_DEVICE_TREE="mt6835-lk-chain"
+ CONFIG_TARGET_MT6835=y
+ CONFIG_SYS_BOOTM_LEN=0x4000000
+ CONFIG_SYS_LOAD_ADDR=0x60000000
++CONFIG_WATCHDOG_TIMEOUT_MSECS=31000
+ CONFIG_DEBUG_UART_BASE=0x4811f000
+ CONFIG_DEBUG_UART_CLOCK=0
+ CONFIG_DEBUG_UART=y
+@@ -21,6 +22,7 @@ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ CONFIG_BOARD_LATE_INIT=y
+ CONFIG_HUSH_PARSER=y
+ CONFIG_CMD_DM=y
++CONFIG_OF_LIVE=y
+ CONFIG_OF_BOARD=y
+ # CONFIG_NET is not set
+ # CONFIG_MMC is not set
+@@ -28,3 +30,11 @@ CONFIG_DM_SERIAL=y
+ CONFIG_DEBUG_UART_ANNOUNCE=y
+ CONFIG_SERIAL_PSTORE=y
+ CONFIG_SERIAL_PSTORE_ADDR=0x4811f000
++CONFIG_VIDEO=y
++# CONFIG_VIDEO_FONT_8X16 is not set
++CONFIG_VIDEO_FONT_16X32=y
++CONFIG_CONSOLE_ROTATION=y
++CONFIG_SYS_WHITE_ON_BLACK=y
++CONFIG_VIDEO_SIMPLE=y
++CONFIG_WDT=y
++CONFIG_WDT_MTK=y
+-- 
+2.56.1
+

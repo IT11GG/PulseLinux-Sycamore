@@ -1,0 +1,153 @@
+From d2d782f6929a0e6f885281800e2e424cd764bf74 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 20:57:32 -0500
+Subject: [PATCH 15/25] arm: mediatek: mt6835: volume-up key as a U-Boot button
+
+Enable the MT6835 pin controller, GPIOs and buttons, and describe the
+keys U-Boot reads through GPIOs that the kernel devicetree gives to
+another driver. On sycamore that is volume-up: column 0 of the keypad
+controller (GPIO31 in function KPCOL0), which U-Boot has no driver for.
+The pin's input reads 0 while the key is held, in either pin function.
+
+The key goes into a "gpio-keys" node of its own in the live tree only,
+like the framebuffer, so "button" and the button commands see it as
+"Volume Up" and the tree passed on to Linux is unchanged. Requesting the
+GPIO switches the pin to GPIO mode; Linux's keypad driver switches it
+back to KPCOL0 through its own pin configuration (checked in
+/sys/kernel/debug/pinctrl after booting Linux from U-Boot).
+
+"button list" also shows the board's two hall sensors from the existing
+gpio-keys node.
+---
+ arch/arm/mach-mediatek/mt6835/init.c | 66 ++++++++++++++++++++++++++++
+ configs/mt6835_defconfig             |  5 +++
+ 2 files changed, 71 insertions(+)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index 3ca60ec1..34a5a8a8 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -23,6 +23,8 @@
+ #include <dm/uclass.h>
+ #include <dm/ofnode.h>
+ #include <dm/root.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/linux-event-codes.h>
+ #include <linux/unaligned/le_byteshift.h>
+ #include <asm/armv8/mmu.h>
+ #include <asm/global_data.h>
+@@ -325,6 +327,69 @@ err:
+ 	log_err("LK framebuffer: %d\n", ret);
+ }
+ 
++/*
++ * Keys U-Boot reads through GPIOs that the kernel devicetree gives to
++ * another driver (sycamore's volume-up key is column 0 of the keypad
++ * controller, which U-Boot has no driver for). The pin reads 0 while the
++ * key is pressed in either pin mode. Requesting it as a GPIO switches the
++ * pin to GPIO mode; Linux's keypad driver switches it back through its own
++ * pin configuration.
++ */
++struct mt6835_gpio_key {
++	const char *compatible;
++	const char *label;
++	u32 pin, flags, code;
++};
++
++static const struct mt6835_gpio_key mt6835_gpio_keys[] = {
++	{ "lenovo,sycamore", "Volume Up", 31, GPIO_ACTIVE_LOW, KEY_VOLUMEUP },
++};
++
++/*
++ * Describe those keys as a "gpio-keys" node of their own, in the live tree
++ * only (like the framebuffer), so U-Boot's button commands can use them.
++ */
++static void mt6835_gpio_keys_setup(void)
++{
++	ofnode keys = ofnode_null(), key, pio;
++	fdt32_t gpios[3];
++	int i, ret = 0;
++	u32 phandle;
++
++	if (!IS_ENABLED(CONFIG_BUTTON_GPIO) || !of_live_active())
++		return;
++	pio = ofnode_by_compatible(ofnode_null(), "mediatek,mt6835-pinctrl");
++	if (!ofnode_valid(pio) || ofnode_read_u32(pio, "phandle", &phandle))
++		return;
++
++	for (i = 0; i < ARRAY_SIZE(mt6835_gpio_keys) && !ret; i++) {
++		const struct mt6835_gpio_key *k = &mt6835_gpio_keys[i];
++
++		if (!ofnode_device_is_compatible(ofnode_root(), k->compatible))
++			continue;
++		if (!ofnode_valid(keys)) {
++			ret = ofnode_add_subnode(ofnode_root(), "u-boot-keys",
++						 &keys);
++			ret = ret ?: ofnode_write_string(keys, "compatible",
++							 "gpio-keys");
++			if (ret)
++				break;
++		}
++		gpios[0] = cpu_to_fdt32(phandle);
++		gpios[1] = cpu_to_fdt32(k->pin);
++		gpios[2] = cpu_to_fdt32(k->flags);
++		ret = ofnode_add_subnode(keys, k->label, &key);
++		ret = ret ?: ofnode_write_string(key, "label", k->label);
++		ret = ret ?: ofnode_write_prop(key, "gpios", gpios,
++					       sizeof(gpios), true);
++		ret = ret ?: ofnode_write_u32(key, "linux,code", k->code);
++	}
++	if (!ret && ofnode_valid(keys))
++		ret = lists_bind_fdt(dm_root(), keys, NULL, NULL, false);
++	if (ret)
++		log_err("GPIO keys: %d\n", ret);
++}
++
+ int board_init(void)
+ {
+ 	int i;
+@@ -337,6 +402,7 @@ int board_init(void)
+ 		      mem_map[i].attrs);
+ 
+ 	mt6835_lk_fb_setup();
++	mt6835_gpio_keys_setup();
+ 
+ 	return 0;
+ }
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index 21a95632..a8ea8c19 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -4,6 +4,7 @@ CONFIG_POSITION_INDEPENDENT=y
+ CONFIG_ARCH_MEDIATEK=y
+ CONFIG_SYS_MALLOC_LEN=0x2000000
+ CONFIG_NR_DRAM_BANKS=1
++CONFIG_DM_GPIO=y
+ CONFIG_DEFAULT_DEVICE_TREE="mt6835-lk-chain"
+ CONFIG_TARGET_MT6835=y
+ CONFIG_SYS_BOOTM_LEN=0x4000000
+@@ -19,6 +20,7 @@ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ # CONFIG_DISPLAY_CPUINFO is not set
+ CONFIG_BOARD_LATE_INIT=y
+ CONFIG_HUSH_PARSER=y
++CONFIG_CMD_GPIO=y
+ CONFIG_CMD_PART=y
+ CONFIG_CMD_UFS=y
+ CONFIG_CMD_SYSBOOT=y
+@@ -28,10 +30,13 @@ CONFIG_EFI_PARTITION=y
+ CONFIG_OF_LIVE=y
+ CONFIG_OF_BOARD=y
+ # CONFIG_NET is not set
++CONFIG_BUTTON=y
++CONFIG_BUTTON_GPIO=y
+ CONFIG_CLK=y
+ # CONFIG_MMC is not set
+ CONFIG_PHY=y
+ CONFIG_PHY_MTK_TPHY=y
++CONFIG_PINCTRL=y
+ CONFIG_SCSI=y
+ CONFIG_DM_SERIAL=y
+ CONFIG_DEBUG_UART_ANNOUNCE=y
+-- 
+2.56.1
+

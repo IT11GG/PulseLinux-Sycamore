@@ -1,0 +1,280 @@
+From b4e831c5b2c88298ffb039731d08ee0fdf124e43 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 20:02:49 -0500
+Subject: [PATCH 10/25] arm: mediatek: mt6835: boot from UFS through extlinux
+
+LK leaves UFS powered and clocked (it boots from it), so U-Boot's
+MediaTek UFS driver works on MT6835 with a placeholder for the clock
+controller its node references: mt6835_clk_stub binds to the topckgen
+node, accepts every clock and changes nothing. Power domains stay
+disabled in U-Boot, and the UFS driver tolerates the missing resets
+and PHY, so nothing else is needed while LK's state holds.
+
+The boot logic moves into a board environment file
+(board/mediatek/mt6835/mt6835.env):
+
+- boot_ufs: scan SCSI, find the GPT partition named userdata (the
+  root filesystem) and boot /boot/extlinux/extlinux.conf from it;
+- boot_payload: the FIT payload in LK's initrd, as before;
+- fastboot_lk: restart into LK's fastboot when neither works;
+- a one-shot test hook for bring-up: Linux writes a magic word to the
+  last word of the unused ramoops ftrace zone and reboots; U-Boot
+  clears it before running test_cmd, so a test that hangs ends in one
+  watchdog reset, not a boot loop.
+
+The whole ramoops region is now mapped non-cacheable (it held only the
+console zone before), so the test request is read from DRAM.
+
+The defconfig gains UFS, SCSI, read-only ext4, part and sysboot.
+---
+ arch/arm/mach-mediatek/Kconfig           |  1 +
+ arch/arm/mach-mediatek/mt6835/Makefile   |  1 +
+ arch/arm/mach-mediatek/mt6835/clk-stub.c | 49 ++++++++++++++++
+ arch/arm/mach-mediatek/mt6835/init.c     | 16 +++++-
+ board/mediatek/mt6835/Makefile           |  4 ++
+ board/mediatek/mt6835/mt6835.env         | 73 ++++++++++++++++++++++++
+ configs/mt6835_defconfig                 | 13 ++++-
+ 7 files changed, 152 insertions(+), 5 deletions(-)
+ create mode 100644 arch/arm/mach-mediatek/mt6835/clk-stub.c
+ create mode 100644 board/mediatek/mt6835/Makefile
+ create mode 100644 board/mediatek/mt6835/mt6835.env
+
+diff --git a/arch/arm/mach-mediatek/Kconfig b/arch/arm/mach-mediatek/Kconfig
+index 80d1676b..f61aff68 100644
+--- a/arch/arm/mach-mediatek/Kconfig
++++ b/arch/arm/mach-mediatek/Kconfig
+@@ -200,6 +200,7 @@ endif
+ 
+ config SYS_BOARD
+ 	string "Board name"
++	default "mt6835" if TARGET_MT6835
+ 	default "mt7622" if TARGET_MT7622
+ 	default "mt7623" if TARGET_MT7623
+ 	default "mt7629" if TARGET_MT7629
+diff --git a/arch/arm/mach-mediatek/mt6835/Makefile b/arch/arm/mach-mediatek/mt6835/Makefile
+index c4c18206..0cb97389 100644
+--- a/arch/arm/mach-mediatek/mt6835/Makefile
++++ b/arch/arm/mach-mediatek/mt6835/Makefile
+@@ -1,3 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0+
+ 
+ obj-y += init.o
++obj-$(CONFIG_CLK) += clk-stub.o
+diff --git a/arch/arm/mach-mediatek/mt6835/clk-stub.c b/arch/arm/mach-mediatek/mt6835/clk-stub.c
+new file mode 100644
+index 00000000..f2fb4475
+--- /dev/null
++++ b/arch/arm/mach-mediatek/mt6835/clk-stub.c
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Placeholder MT6835 clock providers for U-Boot after LK.
++ *
++ * LK leaves the clocks of the blocks it used itself running (UFS, which it
++ * boots from, among them). Until U-Boot has real MT6835 clock drivers, the
++ * controllers whose consumers U-Boot drives are bound to this provider: it
++ * accepts every clock and changes nothing, so a consumer works exactly as
++ * long as LK's clock state holds. Rates are only remembered, not applied.
++ *
++ * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
++ */
++
++#include <clk-uclass.h>
++#include <dm.h>
++
++static ulong mt6835_clk_stub_set_rate(struct clk *clk, ulong rate)
++{
++	return (clk->rate = rate);
++}
++
++static ulong mt6835_clk_stub_get_rate(struct clk *clk)
++{
++	return clk->rate;
++}
++
++static int mt6835_clk_stub_nop(struct clk *clk)
++{
++	return 0;
++}
++
++static const struct clk_ops mt6835_clk_stub_ops = {
++	.set_rate = mt6835_clk_stub_set_rate,
++	.get_rate = mt6835_clk_stub_get_rate,
++	.enable = mt6835_clk_stub_nop,
++	.disable = mt6835_clk_stub_nop,
++};
++
++static const struct udevice_id mt6835_clk_stub_ids[] = {
++	{ .compatible = "mediatek,mt6835-topckgen" },
++	{ }
++};
++
++U_BOOT_DRIVER(mt6835_clk_stub) = {
++	.name = "mt6835_clk_stub",
++	.id = UCLASS_CLK,
++	.of_match = mt6835_clk_stub_ids,
++	.ops = &mt6835_clk_stub_ops,
++};
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index 76694efe..46777f44 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -133,9 +133,10 @@ static bool mt6835_in_nomap(u64 addr)
+ /*
+  * Map the peripherals and DRAM, leaving out every no-map carve-out: the
+  * secure world's and the coprocessors' memory must not be mapped at all,
+- * or speculative accesses could reach it. The pstore console zone, which
+- * sits inside a no-map carve-out, is mapped non-cacheable so that the text
+- * written there reaches DRAM without cache maintenance.
++ * or speculative accesses could reach it. The ramoops region holding the
++ * pstore console zone (a no-map carve-out) is mapped non-cacheable, so that
++ * what U-Boot writes there reaches DRAM without cache maintenance, and
++ * what an earlier boot left there is read from DRAM.
+  */
+ static void mt6835_build_mem_map(void)
+ {
+@@ -157,6 +158,15 @@ static void mt6835_build_mem_map(void)
+ #ifdef CONFIG_SERIAL_PSTORE
+ 	con_start = CONFIG_SERIAL_PSTORE_ADDR;
+ 	con_end = con_start + CONFIG_SERIAL_PSTORE_SIZE;
++	/* Widen to the whole reserved region (ramoops) holding the zone. */
++	for (j = 0; j < mt6835_nr_rsv; j++) {
++		if (mt6835_rsv[j].start <= con_start &&
++		    mt6835_rsv[j].end >= con_end) {
++			con_start = mt6835_rsv[j].start;
++			con_end = mt6835_rsv[j].end;
++			break;
++		}
++	}
+ #endif
+ 
+ 	/*
+diff --git a/board/mediatek/mt6835/Makefile b/board/mediatek/mt6835/Makefile
+new file mode 100644
+index 00000000..3de484e6
+--- /dev/null
++++ b/board/mediatek/mt6835/Makefile
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0+
++#
++# The MT6835 board code lives in arch/arm/mach-mediatek/mt6835; this
++# directory holds the default environment (mt6835.env).
+diff --git a/board/mediatek/mt6835/mt6835.env b/board/mediatek/mt6835/mt6835.env
+new file mode 100644
+index 00000000..019d4a58
+--- /dev/null
++++ b/board/mediatek/mt6835/mt6835.env
+@@ -0,0 +1,73 @@
++/*
++ * Default environment of MT6835 devices running U-Boot after LK.
++ *
++ * The kernel comes from /boot/extlinux/extlinux.conf on the GPT partition
++ * named "userdata" (the root filesystem, read only). Failing that, from the
++ * "initrd payload" LK loaded with the vendor_boot ramdisk (see
++ * board_late_init()). Failing both, the device restarts into LK's fastboot
++ * rather than into U-Boot again.
++ */
++
++/*
++ * Free DRAM between the 0x7ffff000 and 0x8c000000 carve-outs: kernel (up to
++ * 128 MiB with its BSS), initramfs, then the extlinux file.
++ */
++kernel_addr_r=0x80000000
++ramdisk_addr_r=0x88000000
++scriptaddr=0x8b000000
++pxefile_addr_r=0x8b100000
++
++boot_ufs=
++	scsi scan;
++	for d in 0 1 2 3 4 5 6 7; do
++		if part number scsi ${d} userdata pn; then
++			sysboot scsi ${d}:${pn} any ${scriptaddr} /boot/extlinux/extlinux.conf;
++		fi;
++	done
++
++boot_payload=
++	if test -n "${payload_fit_addr}"; then
++		bootm ${payload_fit_addr} ${payload_initrd_addr}:${payload_initrd_size} ${fdtcontroladdr};
++	fi
++
++/*
++ * Restart into LK's fastboot: reboot mode 3 (bootloader) and the kernel
++ * stage in TOPRGU NONRST_REG2, as MediaTek's kernels set them on a panic.
++ */
++fastboot_lk=
++	echo Restarting into LK fastboot;
++	setexpr.l nonrst *0x1c007024 "&" 0x1ffff7f0;
++	setexpr nonrst ${nonrst} "|" 0x60000003;
++	mw.l 0x1c007024 ${nonrst};
++	reset
++
++/*
++ * One-shot test hook for bring-up. Linux writes test_magic to test_flag
++ * (the last word of the unused ramoops ftrace zone) and reboots; U-Boot
++ * clears the word first, then runs "test_cmd". If the test hangs, the
++ * watchdog resets the board and the next boot finds no request, so a
++ * hanging test cannot turn into a boot loop.
++ */
++test_flag=0x4816fff0
++test_magic=0x58544553
++test_cmd=
++	echo Test: UFS read;
++	ufs init; scsi scan; scsi info;
++	for d in 0 1 2 3 4 5 6 7; do
++		if part number scsi ${d} userdata pn; then
++			echo userdata is scsi ${d}:${pn};
++			ext4ls scsi ${d}:${pn} /;
++			ext4ls scsi ${d}:${pn} /boot;
++		fi;
++	done;
++	echo Test done
++
++bootcmd=
++	if itest.l *${test_flag} == ${test_magic}; then
++		mw.l ${test_flag} 0;
++		run test_cmd;
++	fi;
++	run boot_ufs;
++	run boot_payload;
++	echo No bootable payload;
++	run fastboot_lk
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index 4dfcd213..6ae854d9 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -15,21 +15,30 @@ CONFIG_DEBUG_UART=y
+ CONFIG_FIT=y
+ CONFIG_SUPPORT_RAW_INITRD=y
+ CONFIG_BOOTDELAY=0
+-CONFIG_USE_BOOTCOMMAND=y
+-CONFIG_BOOTCOMMAND="echo xt2575: boot; printenv prevbl_initrd_start prevbl_initrd_end payload_fit_addr payload_initrd_addr payload_initrd_size; if test -n \"${payload_fit_addr}\"; then bootm ${payload_fit_addr} ${payload_initrd_addr}:${payload_initrd_size} ${fdtcontroladdr}; fi; echo xt2575: no bootable payload, restarting into fastboot; setexpr.l nonrst *0x1c007024 \"&\" 0x1ffff7f0; setexpr nonrst ${nonrst} \"|\" 0x60000003; mw.l 0x1c007024 ${nonrst}; reset"
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ # CONFIG_DISPLAY_CPUINFO is not set
+ CONFIG_BOARD_LATE_INIT=y
+ CONFIG_HUSH_PARSER=y
+ CONFIG_CMD_DM=y
++CONFIG_CMD_PART=y
++CONFIG_CMD_UFS=y
++CONFIG_CMD_SYSBOOT=y
++CONFIG_CMD_EXT4=y
++CONFIG_CMD_FS_GENERIC=y
++CONFIG_EFI_PARTITION=y
+ CONFIG_OF_LIVE=y
+ CONFIG_OF_BOARD=y
+ # CONFIG_NET is not set
++CONFIG_CLK=y
+ # CONFIG_MMC is not set
++CONFIG_PHY=y
++CONFIG_SCSI=y
+ CONFIG_DM_SERIAL=y
+ CONFIG_DEBUG_UART_ANNOUNCE=y
+ CONFIG_SERIAL_PSTORE=y
+ CONFIG_SERIAL_PSTORE_ADDR=0x4811f000
++CONFIG_UFS=y
++CONFIG_UFS_MEDIATEK=y
+ CONFIG_VIDEO=y
+ # CONFIG_VIDEO_FONT_8X16 is not set
+ CONFIG_VIDEO_FONT_16X32=y
+-- 
+2.56.1
+

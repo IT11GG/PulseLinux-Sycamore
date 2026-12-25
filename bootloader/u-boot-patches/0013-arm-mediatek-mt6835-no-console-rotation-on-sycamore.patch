@@ -1,0 +1,47 @@
+From 1605ff225e3f195b84b39d4b17695ba13f5c79df Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 20:49:06 -0500
+Subject: [PATCH 13/25] arm: mediatek: mt6835: no console rotation on sycamore
+
+The sycamore panel is mounted upside down, but LK's display engine
+already scans its framebuffer with a horizontal and vertical flip (OVL
+layer addresses point at the last byte of the buffer). An upright image
+written to the buffer therefore shows upright, and the 180-degree
+console rotation copied from the panel's devicetree "rotation" (which
+Linux needs because its display driver programs the OVL itself) turned
+U-Boot's console upside down: the user saw it with the USB-C port at
+the top, inverted from Linux.
+---
+ arch/arm/mach-mediatek/mt6835/init.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index 93afb752..3ca60ec1 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -247,8 +247,11 @@ phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
+  * Panels LK leaves scanning out its framebuffer. LK's /chosen
+  * "atag,videolfb" gives the buffer's address and size but not its
+  * geometry, so that comes from here, by the board's root compatible.
+- * rot is U-Boot's console rotation (2 = 180 degrees), matching the panel's
+- * mounting (its "rotation" property in the kernel devicetree).
++ * rot is U-Boot's console rotation (2 = 180 degrees). It is relative to
++ * LK's scanout, not to the panel: on sycamore the panel is mounted upside
++ * down, but LK's display engine already reads the buffer with a horizontal
++ * and vertical flip, so an upright image in the buffer shows upright and
++ * the console needs no rotation of its own.
+  */
+ struct mt6835_lk_fb {
+ 	const char *compatible;
+@@ -257,7 +260,7 @@ struct mt6835_lk_fb {
+ };
+ 
+ static const struct mt6835_lk_fb mt6835_lk_fbs[] = {
+-	{ "lenovo,sycamore", 1600, 2560, 6400, 2, "a8r8g8b8" },
++	{ "lenovo,sycamore", 1600, 2560, 6400, 0, "a8r8g8b8" },
+ };
+ 
+ /*
+-- 
+2.56.1
+

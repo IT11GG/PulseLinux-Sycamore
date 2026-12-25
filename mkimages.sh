@@ -6,6 +6,7 @@
 #   out/boot.img        kernel (Image.lz4), AVB hash footer, 64 MiB partition
 #   out/vendor_boot.img DTB (DT table), bring-up ramdisk (init, USB modules,
 #                       busybox if present), vendor cmdline, footer
+#   out/mt6835-lenovo-sycamore.dtb  the DTB as built (for install-boot.sh)
 #   out/dtbo.img        placeholder overlay (LK halts if the vendor one fails)
 #   out/vbmeta.img      AOSP test key; hash descriptors for boot, vendor_boot,
 #                       dtbo and the unchanged LineageOS init_boot
@@ -92,6 +93,8 @@ lz4 -q -f -l -12 --favor-decSpeed "$BUILD/arch/arm64/boot/Image" "$OUT/Image.lz4
 echo "== DTB and dtbo"
 DTB=${DTB:-$BUILD/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dtb}
 echo "DTB: $DTB"
+# The DTB as built, for U-Boot to load from /boot (bootloader/install-boot.sh).
+[ "$DTB" -ef "$OUT/mt6835-lenovo-sycamore.dtb" ] || cp "$DTB" "$OUT/mt6835-lenovo-sycamore.dtb"
 # The upstream DTB lacks the SCP/VCP/EMI nodes that LK halts without; merge
 # them in from the local overlay (see dtbo/sycamore-lk.dtso).
 dtc -@ -q -I dts -O dtb -o "$OUT/sycamore-lk.dtbo" "$HERE/dtbo/sycamore-lk.dtso"

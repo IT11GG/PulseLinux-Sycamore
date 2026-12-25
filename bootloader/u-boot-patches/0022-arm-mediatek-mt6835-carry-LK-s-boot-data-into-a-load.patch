@@ -1,0 +1,530 @@
+From 526d270b802babb72983f3afa53ade8d12fcbda2 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 22:02:55 -0500
+Subject: [PATCH 22/25] arm: mediatek: mt6835: carry LK's boot data into a
+ loaded device tree
+
+LK writes per-boot data into the device tree it hands over: the DRAM
+size in /memory, its 37 "mblock-*" carve-outs in /reserved-memory,
+/chosen (framebuffer, boot mode, ramoops, command line), the root nodes
+/firmware, /bootprof and /debug-kinfo, a memory-region link on the
+Wi-Fi node and the CONNSYS EMI carve-out in the consys node. That tree
+is U-Boot's control device tree, so a kernel booted with it gets the
+data, but a device tree loaded from /boot (an extlinux "fdt" line) does
+not.
+
+ft_board_setup() now copies it from the control device tree into the
+device tree being booted, adding only what that tree lacks, with LK's
+phandles renumbered above the tree's highest. The initrd range in
+/chosen is left out: U-Boot sets it for the initrd it loaded. The merge
+follows the one the xt2575 kexec tool does from /sys/firmware/fdt, which
+booted Linux with Wi-Fi and display. Merging into LK's own tree changes
+nothing, so entries without an "fdt" line boot as before.
+
+SYS_FDT_PAD goes to 64 KiB: the merge adds about 7 KiB to the sycamore
+device tree, and the default pad is 12 KiB. The environment gets
+fdt_addr_r (after the extlinux file, below the 0x8c000000 carve-out) and
+a boot menu entry for the extlinux label "xt2575-lkdt", which boots the
+kernel with LK's device tree, for a device tree that does not boot.
+
+Checked on the host with lk-fdt.c built against libfdt: merging the
+running tablet's device tree into the sycamore DTB as built gives the
+same tree as the kexec tool, apart from the order of the two renumbered
+phandles and LK's bootargs (which the kexec tool leaves to kexec).
+
+On the tablet (extlinux entry with the sycamore DTB from /boot): against
+a boot with LK's device tree, /chosen and /firmware are identical,
+/memory has the same reg, the 37 carve-outs and /debug-kinfo differ only
+in phandle numbers, and /bootprof only in that boot's timings. LK's
+/memory mblock_info is not carried; Linux does not read it. Wi-Fi came
+up (with the consys emi-addr carried, 0x7d000000, and the Wi-Fi node
+assigned its mblock-37 DMA pool), and so did the display and Plasma.
+---
+ arch/arm/mach-mediatek/mt6835/Makefile |   1 +
+ arch/arm/mach-mediatek/mt6835/lk-fdt.c | 396 +++++++++++++++++++++++++
+ board/mediatek/mt6835/mt6835.env       |  23 +-
+ configs/mt6835_defconfig               |   2 +
+ 4 files changed, 415 insertions(+), 7 deletions(-)
+ create mode 100644 arch/arm/mach-mediatek/mt6835/lk-fdt.c
+
+diff --git a/arch/arm/mach-mediatek/mt6835/Makefile b/arch/arm/mach-mediatek/mt6835/Makefile
+index 0cb97389..ae548190 100644
+--- a/arch/arm/mach-mediatek/mt6835/Makefile
++++ b/arch/arm/mach-mediatek/mt6835/Makefile
+@@ -1,4 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0+
+ 
+ obj-y += init.o
++obj-$(CONFIG_OF_BOARD_SETUP) += lk-fdt.o
+ obj-$(CONFIG_CLK) += clk-stub.o
+diff --git a/arch/arm/mach-mediatek/mt6835/lk-fdt.c b/arch/arm/mach-mediatek/mt6835/lk-fdt.c
+new file mode 100644
+index 00000000..5a72c599
+--- /dev/null
++++ b/arch/arm/mach-mediatek/mt6835/lk-fdt.c
+@@ -0,0 +1,396 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Carry LK's per-boot data into a device tree U-Boot loads for the kernel.
++ *
++ * LK writes data into the device tree at every boot that the kernel needs
++ * and that no device tree file can hold, because it depends on the DRAM
++ * size or is decided at boot time. U-Boot's control device tree is LK's
++ * tree, so a kernel booted with it gets that data; a device tree loaded
++ * from storage (an extlinux "fdt" line) does not. ft_board_setup() copies
++ * it from the control device tree into the device tree being booted:
++ *
++ *  - the reg of /memory (the device tree may carry a size of 0);
++ *  - the /reserved-memory children the loaded tree does not have: LK's
++ *    "mblock-*" carve-outs (TF-A, TEE, SSPM, SCP, CONNSYS, ramoops, ...),
++ *    which move with the DRAM size. Their phandles are renumbered above
++ *    the loaded tree's highest;
++ *  - the /chosen properties the loaded tree does not have (framebuffer,
++ *    boot mode, ramoops, LK's command line), except the initrd range:
++ *    U-Boot sets it for the initrd it loaded, and LK's points at the
++ *    vendor_boot ramdisk;
++ *  - the root nodes LK creates: /firmware (the Android boot mode, which
++ *    the LK reboot-mode driver reads), /bootprof and /debug-kinfo;
++ *  - the memory-region links LK adds to nodes both trees have (the Wi-Fi
++ *    node's DMA pool), pointed at the renumbered carve-outs;
++ *  - the CONNSYS EMI carve-out LK writes into the consys node (emi-addr,
++ *    emi-size), without which the Wi-Fi stack cannot power on.
++ *
++ * Everything else in the loaded tree stays as written: its model, its
++ * nodes and their properties win over LK's. The merge only adds what is
++ * missing, so it changes nothing when the kernel gets the control device
++ * tree itself (no "fdt" line).
++ *
++ * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
++ */
++
++#include <errno.h>
++#include <fdt_support.h>
++#include <log.h>
++#include <asm/global_data.h>
++#include <linux/kernel.h>
++#include <linux/libfdt.h>
++#include <linux/string.h>
++
++DECLARE_GLOBAL_DATA_PTR;
++
++/* LK adds 37 carve-outs on this tablet, each with at most one phandle. */
++#define LK_MAX_PHANDLES		128
++/* Children of one node copied at a time (in reverse, see lk_copy_node()). */
++#define LK_MAX_CHILDREN		128
++#define LK_MAX_PATH		256
++
++/* Root nodes that LK creates. */
++static const char *const lk_root_nodes[] = {
++	"firmware", "bootprof", "debug-kinfo",
++};
++
++/* /chosen properties that describe this boot's initrd, set by U-Boot. */
++static const char *const lk_chosen_skip[] = {
++	"linux,initrd-start", "linux,initrd-end",
++};
++
++/* Properties LK writes into nodes both trees have, by node name. */
++static const struct {
++	const char *node;
++	const char *prop;
++} lk_node_props[] = {
++	{ "consys", "emi-addr" },
++	{ "consys", "emi-size" },
++};
++
++struct lk_merge {
++	const void *lk;
++	void *fdt;
++	u32 next_phandle;
++	int nr_phandles;
++	u32 ph_lk[LK_MAX_PHANDLES];
++	u32 ph_new[LK_MAX_PHANDLES];
++};
++
++/* Node name without the unit address. */
++static bool lk_name_is(const char *name, const char *base)
++{
++	size_t len = strlen(base);
++
++	return !strncmp(name, base, len) && (!name[len] || name[len] == '@');
++}
++
++static bool lk_is_phandle_prop(const char *name)
++{
++	return !strcmp(name, "phandle") || !strcmp(name, "linux,phandle");
++}
++
++static int lk_map_phandle(struct lk_merge *m, u32 lk_ph, u32 *new_ph)
++{
++	int i;
++
++	for (i = 0; i < m->nr_phandles; i++) {
++		if (m->ph_lk[i] == lk_ph) {
++			*new_ph = m->ph_new[i];
++			return 0;
++		}
++	}
++
++	return -ENOENT;
++}
++
++/* Renumber an LK phandle the first time it is seen. */
++static int lk_new_phandle(struct lk_merge *m, u32 lk_ph, u32 *new_ph)
++{
++	if (!lk_map_phandle(m, lk_ph, new_ph))
++		return 0;
++	if (m->nr_phandles == LK_MAX_PHANDLES)
++		return -FDT_ERR_NOSPACE;
++
++	m->ph_lk[m->nr_phandles] = lk_ph;
++	m->ph_new[m->nr_phandles] = m->next_phandle++;
++	*new_ph = m->ph_new[m->nr_phandles++];
++
++	return 0;
++}
++
++/*
++ * Set "memory-region" on a node of the loaded tree from LK's value, with
++ * each phandle replaced by the one its copy got. Skipped (returns 0) when
++ * LK's value points at a node that was not copied.
++ */
++static int lk_set_memory_region(struct lk_merge *m, int node,
++				const fdt32_t *cells, int len)
++{
++	fdt32_t val[LK_MAX_PHANDLES];
++	int i, n = len / sizeof(fdt32_t);
++	u32 ph;
++
++	if (n > ARRAY_SIZE(val))
++		return 0;
++	for (i = 0; i < n; i++) {
++		if (lk_map_phandle(m, fdt32_to_cpu(cells[i]), &ph))
++			return 0;
++		val[i] = cpu_to_fdt32(ph);
++	}
++
++	return fdt_setprop(m->fdt, node, "memory-region", val, len);
++}
++
++/*
++ * Copy the LK node at lk_node, with all its properties and children, to a
++ * new child of the loaded tree's node at parent. Phandles are renumbered;
++ * memory-region values are remapped when they point at copied nodes.
++ */
++static int lk_copy_node(struct lk_merge *m, int lk_node, int parent)
++{
++	int children[LK_MAX_CHILDREN];
++	int node, prop, child, n = 0, ret;
++
++	node = fdt_add_subnode(m->fdt, parent, fdt_get_name(m->lk, lk_node,
++							       NULL));
++	if (node < 0)
++		return node;
++
++	fdt_for_each_property_offset(prop, m->lk, lk_node) {
++		const char *name;
++		const void *val;
++		int len;
++		u32 ph;
++
++		val = fdt_getprop_by_offset(m->lk, prop, &name, &len);
++		if (!val)
++			return len;
++		if (lk_is_phandle_prop(name) && len == sizeof(fdt32_t)) {
++			ret = lk_new_phandle(m, fdt32_ld(val), &ph);
++			if (!ret)
++				ret = fdt_setprop_u32(m->fdt, node, name, ph);
++		} else if (!strcmp(name, "memory-region")) {
++			ret = lk_set_memory_region(m, node, val, len);
++		} else {
++			ret = fdt_setprop(m->fdt, node, name, val, len);
++		}
++		if (ret)
++			return ret;
++	}
++
++	/*
++	 * fdt_add_subnode() puts a new node first among its siblings: add
++	 * the children last to first to keep LK's order.
++	 */
++	fdt_for_each_subnode(child, m->lk, lk_node) {
++		if (n == LK_MAX_CHILDREN)
++			return -FDT_ERR_NOSPACE;
++		children[n++] = child;
++	}
++	while (n--) {
++		ret = lk_copy_node(m, children[n], node);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++/* Copy the properties of an LK node that the loaded tree's node lacks. */
++static int lk_copy_missing_props(struct lk_merge *m, const char *path,
++				 const char *const *skip, int nr_skip)
++{
++	int lk_node, node, prop, i, ret;
++
++	lk_node = fdt_path_offset(m->lk, path);
++	if (lk_node < 0)
++		return 0;
++
++	fdt_for_each_property_offset(prop, m->lk, lk_node) {
++		const char *name;
++		const void *val;
++		int len;
++
++		val = fdt_getprop_by_offset(m->lk, prop, &name, &len);
++		if (!val)
++			return len;
++		for (i = 0; i < nr_skip; i++)
++			if (!strcmp(name, skip[i]))
++				break;
++		if (i < nr_skip)
++			continue;
++
++		node = fdt_path_offset(m->fdt, path);
++		if (node < 0)
++			return node;
++		if (fdt_getprop(m->fdt, node, name, NULL))
++			continue;
++		ret = fdt_setprop(m->fdt, node, name, val, len);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int lk_merge_memory(struct lk_merge *m)
++{
++	int lk_node, node, len, ret;
++	const void *reg;
++	const char *name;
++
++	fdt_for_each_subnode(lk_node, m->lk, 0) {
++		name = fdt_get_name(m->lk, lk_node, NULL);
++		if (!lk_name_is(name, "memory"))
++			continue;
++		reg = fdt_getprop(m->lk, lk_node, "reg", &len);
++		if (!reg)
++			continue;
++		node = fdt_find_or_add_subnode(m->fdt, 0, name);
++		if (node < 0)
++			return node;
++		ret = fdt_setprop(m->fdt, node, "reg", reg, len);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int lk_merge_reserved(struct lk_merge *m)
++{
++	int children[LK_MAX_CHILDREN];
++	int lk_rsv, rsv, child, n = 0, ret;
++
++	lk_rsv = fdt_path_offset(m->lk, "/reserved-memory");
++	if (lk_rsv < 0)
++		return 0;
++
++	rsv = fdt_find_or_add_subnode(m->fdt, 0, "reserved-memory");
++	if (rsv < 0)
++		return rsv;
++	/* #address-cells, #size-cells and ranges, if the tree has none. */
++	ret = lk_copy_missing_props(m, "/reserved-memory", NULL, 0);
++	if (ret)
++		return ret;
++
++	fdt_for_each_subnode(child, m->lk, lk_rsv) {
++		if (n == LK_MAX_CHILDREN)
++			return -FDT_ERR_NOSPACE;
++		children[n++] = child;
++	}
++	while (n--) {
++		rsv = fdt_path_offset(m->fdt, "/reserved-memory");
++		if (rsv < 0)
++			return rsv;
++		if (fdt_subnode_offset(m->fdt, rsv,
++				       fdt_get_name(m->lk, children[n], NULL)) >= 0)
++			continue;
++		ret = lk_copy_node(m, children[n], rsv);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int lk_merge_root_nodes(struct lk_merge *m)
++{
++	int i, lk_node, ret;
++
++	for (i = 0; i < ARRAY_SIZE(lk_root_nodes); i++) {
++		lk_node = fdt_subnode_offset(m->lk, 0, lk_root_nodes[i]);
++		if (lk_node < 0 ||
++		    fdt_subnode_offset(m->fdt, 0, lk_root_nodes[i]) >= 0)
++			continue;
++		ret = lk_copy_node(m, lk_node, 0);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++/*
++ * Walk LK's tree for what LK writes into nodes both trees have, found by
++ * path: memory-region links and the lk_node_props properties.
++ */
++static int lk_merge_node_props(struct lk_merge *m)
++{
++	char path[LK_MAX_PATH];
++	const char *name;
++	const void *val;
++	int lk_node, node, len, i, ret;
++
++	for (lk_node = fdt_next_node(m->lk, -1, NULL); lk_node >= 0;
++	     lk_node = fdt_next_node(m->lk, lk_node, NULL)) {
++		name = fdt_get_name(m->lk, lk_node, NULL);
++
++		for (i = 0; i < ARRAY_SIZE(lk_node_props); i++) {
++			if (!lk_name_is(name, lk_node_props[i].node))
++				continue;
++			val = fdt_getprop(m->lk, lk_node, lk_node_props[i].prop,
++					  &len);
++			if (!val || fdt_get_path(m->lk, lk_node, path,
++						 sizeof(path)))
++				continue;
++			node = fdt_path_offset(m->fdt, path);
++			if (node < 0)
++				continue;
++			ret = fdt_setprop(m->fdt, node, lk_node_props[i].prop,
++					  val, len);
++			if (ret)
++				return ret;
++		}
++
++		val = fdt_getprop(m->lk, lk_node, "memory-region", &len);
++		if (!val || fdt_get_path(m->lk, lk_node, path, sizeof(path)))
++			continue;
++		node = fdt_path_offset(m->fdt, path);
++		if (node < 0 || fdt_getprop(m->fdt, node, "memory-region", NULL))
++			continue;
++		ret = lk_set_memory_region(m, node, val, len);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++int ft_board_setup(void *blob, struct bd_info *bd)
++{
++	struct lk_merge m = { .lk = gd->fdt_blob, .fdt = blob };
++	u32 max_ph;
++	int ret;
++
++	if (!m.lk || blob == m.lk)
++		return 0;
++
++	ret = fdt_find_max_phandle(blob, &max_ph);
++	if (ret)
++		return ret;
++	m.next_phandle = max_ph + 1;
++
++	ret = lk_merge_memory(&m);
++	if (!ret)
++		ret = lk_merge_reserved(&m);
++	if (!ret) {
++		ret = fdt_find_or_add_subnode(blob, 0, "chosen");
++		if (ret >= 0)
++			ret = lk_copy_missing_props(&m, "/chosen",
++						    lk_chosen_skip,
++						    ARRAY_SIZE(lk_chosen_skip));
++	}
++	if (!ret)
++		ret = lk_merge_root_nodes(&m);
++	if (!ret)
++		ret = lk_merge_node_props(&m);
++	if (ret) {
++		printf("LK device tree data: %s\n", fdt_strerror(ret));
++		return ret;
++	}
++	debug("LK device tree data: %d phandles renumbered\n", m.nr_phandles);
++
++	return 0;
++}
+diff --git a/board/mediatek/mt6835/mt6835.env b/board/mediatek/mt6835/mt6835.env
+index 560e51e0..a009749b 100644
+--- a/board/mediatek/mt6835/mt6835.env
++++ b/board/mediatek/mt6835/mt6835.env
+@@ -10,12 +10,16 @@
+ 
+ /*
+  * Free DRAM between the 0x7ffff000 and 0x8c000000 carve-outs: kernel (up to
+- * 128 MiB with its BSS), initramfs, then the extlinux file.
++ * 128 MiB with its BSS), initramfs, the extlinux file, then the device tree
++ * of an extlinux entry with an "fdt" line (U-Boot copies LK's per-boot data
++ * into it, see ft_board_setup(); without that line the kernel gets LK's
++ * device tree itself).
+  */
+ kernel_addr_r=0x80000000
+ ramdisk_addr_r=0x88000000
+ scriptaddr=0x8b000000
+ pxefile_addr_r=0x8b100000
++fdt_addr_r=0x8b200000
+ 
+ boot_ufs=
+ 	scsi scan;
+@@ -57,15 +61,20 @@ usb_console=
+ /*
+  * Boot menu, shown on every boot for "bootdelay" seconds (2) with the
+  * first entry as the default. Any key stops the countdown; volume up and
+- * down move, power selects. "U-Boot console" (added by bootmenu) leaves
+- * the menu for the prompt, which is only usable over the USB console.
++ * down move, power selects. The extlinux entries the Linux items pick
++ * (default, "previous", "xt2575-lkdt") are written by install-boot.sh;
++ * "xt2575-lkdt" boots the kernel with LK's device tree instead of the one
++ * from /boot, for when that one does not boot. "U-Boot console" (added by
++ * bootmenu) leaves the menu for the prompt, which is only usable over the
++ * USB console.
+  */
+ bootmenu_0=Linux=run bootcmd
+ bootmenu_1=Linux, previous kernel=setenv pxe_label_override previous; run bootcmd
+-bootmenu_2=Linux from vendor_boot (payload)=run boot_payload
+-bootmenu_3=USB console=run usb_console
+-bootmenu_4=LK fastboot=run fastboot_lk
+-bootmenu_5=Restart=reset
++bootmenu_2=Linux, device tree from LK=setenv pxe_label_override xt2575-lkdt; run bootcmd
++bootmenu_3=Linux from vendor_boot (payload)=run boot_payload
++bootmenu_4=USB console=run usb_console
++bootmenu_5=LK fastboot=run fastboot_lk
++bootmenu_6=Restart=reset
+ 
+ /*
+  * One-shot test hook for bring-up. Linux writes test_magic to test_flag
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index 0df6dc1c..d999f0ed 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -16,6 +16,7 @@ CONFIG_DEBUG_UART=y
+ CONFIG_FIT=y
+ CONFIG_SUPPORT_RAW_INITRD=y
+ CONFIG_AUTOBOOT_MENU_SHOW=y
++CONFIG_OF_BOARD_SETUP=y
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ # CONFIG_DISPLAY_CPUINFO is not set
+ CONFIG_BOARD_LATE_INIT=y
+@@ -68,3 +69,4 @@ CONFIG_SYS_WHITE_ON_BLACK=y
+ CONFIG_VIDEO_SIMPLE=y
+ CONFIG_WDT=y
+ CONFIG_WDT_MTK=y
++CONFIG_SYS_FDT_PAD=0x10000
+-- 
+2.56.1
+

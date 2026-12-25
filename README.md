@@ -40,10 +40,11 @@ your patch.
 | Kernel tree | branch [`xt2575-mainline`](https://github.com/jimmielin/linux/tree/xt2575-mainline) of `jimmielin/linux`, on top of `v7.4-rc1` |
 | The same series as patches | [`patches/`](patches/) (`git format-patch v7.4-rc1..xt2575-mainline`; apply with `git am --empty=keep`, since empty commits titled `==== xt2575: ... ====` divide the series into sections: upstream applied, sent, prepared, others' patches from the lists, carry, hacks) |
 | Boot image build | [`mkimages.sh`](mkimages.sh), [`dtbo/`](dtbo/), [`initramfs/`](initramfs/) |
+| U-Boot as a second stage (optional) | [`bootloader/`](bootloader/): U-Boot patches, image and `/boot` install scripts, `fastboot boot` helper |
 | Root filesystem additions | [`rootfs-overlay/`](rootfs-overlay/), [`ucm2/`](ucm2/) (ALSA UCM), [`tools/tablet/`](tools/tablet/) (Plasma session, Wi-Fi bring-up) |
 | Wi-Fi drivers (out of tree) | [`connsys/`](connsys/) |
 | Host tools | [`tools/`](tools/), [`mtk/`](mtk/), [`udev/`](udev/) |
-| Notes | [`docs/booting.md`](docs/booting.md) (bootloader, images, recovery), [`docs/hardware.md`](docs/hardware.md) (hardware and driver map) |
+| Notes | [`docs/booting.md`](docs/booting.md) (bootloader, images, recovery), [`docs/u-boot.md`](docs/u-boot.md) (U-Boot after LK), [`docs/hardware.md`](docs/hardware.md) (hardware and driver map) |
 
 The kernel config is `arch/arm64/configs/xt2575_bringup.config`, a fragment
 applied on top of `allnoconfig` (`mkimages.sh` does this). The board DT is
@@ -63,6 +64,7 @@ applied on top of `allnoconfig` (`mkimages.sh` does this). The board DT is
 | Power | battery gauge, charging (SC89601D), s2idle suspend |
 | Wi-Fi | through MediaTek's **out-of-tree drivers** ([`connsys/`](connsys/)) |
 | USB | device mode (serial console, network, mass storage) |
+| Bootloader | optional U-Boot after LK: kernel, initramfs and DTB as files in `/boot` (extlinux), previous kernel, boot menu on the keys, `fastboot boot` ([docs/u-boot.md](docs/u-boot.md)) |
 
 | In progress or not done | |
 |---|---|
@@ -104,6 +106,9 @@ lists `himax-touchscreen` on a unit like this one.
 5. **Userspace.** Install the kernel modules, the UCM files and the Plasma
    session from `tools/tablet/plasma/`. For Wi-Fi, follow
    [`connsys/README.md`](connsys/README.md).
+6. **Optional: U-Boot.** With U-Boot in `boot_a`, kernels and device
+   trees are installed as files in `/boot` instead of being flashed, and
+   `fastboot boot` works. See [docs/u-boot.md](docs/u-boot.md).
 
 [docs/booting.md](docs/booting.md) explains each step, and what to do when
 the bootloader refuses an image.

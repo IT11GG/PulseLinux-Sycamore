@@ -10,3 +10,10 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="0e8d", ATTRS{idProduct}=="2000|0003", ENV{ID
 # joining dialout and ModemManager leaves it alone.
 SUBSYSTEM=="usb", ATTR{idVendor}=="0525", ATTR{idProduct}=="a4a7", ENV{ID_MM_DEVICE_IGNORE}="1", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0525", ATTRS{idProduct}=="a4a7", ENV{ID_MM_DEVICE_IGNORE}="1", MODE="0660", TAG+="uaccess"
+
+# U-Boot's USB gadgets on the tablet (USB_GADGET_VENDOR_NUM/PRODUCT_NUM
+# 1d6b:0104, manufacturer "U-Boot"): the CDC ACM console and fastboot. The
+# manufacturer match leaves other devices with Linux Foundation's
+# multifunction-gadget ID alone.
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d6b", ATTR{idProduct}=="0104", ATTR{manufacturer}=="U-Boot", ENV{ID_MM_DEVICE_IGNORE}="1", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0104", ATTRS{manufacturer}=="U-Boot", ENV{ID_MM_DEVICE_IGNORE}="1", MODE="0660", TAG+="uaccess"

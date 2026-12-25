@@ -1,0 +1,96 @@
+From 1af1fd10fa47af6815588e7332b82424c8e1ed78 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 20:02:49 -0500
+Subject: [PATCH 08/25] serial: pstore: append to the console zone instead of
+ resetting it
+
+Resetting the zone at every U-Boot run lost the output of a run that
+hung and was reset by a watchdog: the next run wiped it before Linux
+could show it. Linux clears the zone itself once it has read it at
+boot, so append instead, and only reset a zone whose header is not
+valid. The next Linux then shows the end of the previous kernel's
+console followed by every U-Boot run since; the ring keeps the newest
+CONFIG_SERIAL_PSTORE_SIZE bytes.
+---
+ drivers/serial/serial_pstore.c | 33 +++++++++++++++++++++++----------
+ 1 file changed, 23 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/serial/serial_pstore.c b/drivers/serial/serial_pstore.c
+index 939798d5..67e0e101 100644
+--- a/drivers/serial/serial_pstore.c
++++ b/drivers/serial/serial_pstore.c
+@@ -19,6 +19,13 @@
+  * SoC. All state lives in the zone header, so the output survives
+  * relocation and the switch from the debug UART to driver model.
+  *
++ * Output is appended to what the zone already holds; only a zone with a
++ * bad header is reset. Linux clears the zone once it has read it at boot,
++ * so the next Linux sees what was written since: the end of the previous
++ * kernel's console, then every U-Boot run up to itself, including one
++ * that hung and was reset by a watchdog before a later run booted. The
++ * ring keeps the newest CONFIG_SERIAL_PSTORE_SIZE bytes.
++ *
+  * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
+  */
+ 
+@@ -37,7 +44,7 @@ struct pstore_zone {
+ };
+ 
+ /* In .data, not .bss: .bss is cleared after relocation. */
+-static bool pstore_zone_reset_done __section(".data");
++static bool pstore_zone_checked __section(".data");
+ 
+ static struct pstore_zone *pstore_zone(void)
+ {
+@@ -49,17 +56,23 @@ static u32 pstore_data_size(void)
+ 	return CONFIG_SERIAL_PSTORE_SIZE - sizeof(struct pstore_zone);
+ }
+ 
+-/* Drop whatever an earlier boot left in the zone, once per U-Boot run. */
+-static void pstore_zone_reset(void)
++/* Once per U-Boot run: keep a valid zone, reset an invalid one. */
++static void pstore_zone_check(void)
+ {
+ 	struct pstore_zone *z = pstore_zone();
++	u32 cap = pstore_data_size();
++	u32 start = readl(&z->start);
++	u32 size = readl(&z->size);
+ 
+-	if (pstore_zone_reset_done)
++	if (pstore_zone_checked)
+ 		return;
+-	writel(0, &z->start);
+-	writel(0, &z->size);
+-	writel(PSTORE_CONSOLE_SIG, &z->sig);
+-	pstore_zone_reset_done = true;
++	if (readl(&z->sig) != PSTORE_CONSOLE_SIG || size > cap ||
++	    start > size || (size < cap && start != size)) {
++		writel(0, &z->start);
++		writel(0, &z->size);
++		writel(PSTORE_CONSOLE_SIG, &z->sig);
++	}
++	pstore_zone_checked = true;
+ }
+ 
+ static void pstore_zone_putc(char ch)
+@@ -101,7 +114,7 @@ static int serial_pstore_pending(struct udevice *dev, bool input)
+ 
+ static int serial_pstore_probe(struct udevice *dev)
+ {
+-	pstore_zone_reset();
++	pstore_zone_check();
+ 
+ 	return 0;
+ }
+@@ -130,7 +143,7 @@ U_BOOT_DRVINFO(serial_pstore) = {
+ 
+ static inline void _debug_uart_init(void)
+ {
+-	pstore_zone_reset();
++	pstore_zone_check();
+ }
+ 
+ static inline void _debug_uart_putc(int ch)
+-- 
+2.56.1
+

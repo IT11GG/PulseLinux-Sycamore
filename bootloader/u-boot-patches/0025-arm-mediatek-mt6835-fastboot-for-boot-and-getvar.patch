@@ -1,0 +1,231 @@
+From 461f44c7d873f19b0484c525d620b4e42d60a28b Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 22:28:57 -0500
+Subject: [PATCH 25/25] arm: mediatek: mt6835: fastboot for boot and getvar
+
+Enable USB fastboot with the Android boot image format and no flash
+support (FASTBOOT_FLASH stays off): "fastboot boot" and "fastboot getvar"
+work, and storage cannot be written. Host fastboot packs a kernel,
+ramdisk and, with header version 2, a device tree into the image. U-Boot
+ignores the load addresses in it (ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR) and
+uses kernel_addr_r and ramdisk_addr_r. An image without a device tree
+boots with LK's (fdtaddr = fdtcontroladdr); one with a device tree gets
+LK's per-boot data copied in by ft_board_setup().
+
+The download buffer is 256 MiB at 0xa0000000, free DRAM between the
+0x9fff0000 and 0xbeb00000 carve-outs.
+
+"fastboot boot" boots from inside the USB request completion handler by
+default, with the gadget still running. Here fastboot_bootcmd only marks
+the image, fastboot then leaves its loop, which unregisters the gadget,
+and the environment boots the image after that. So the controller is
+stopped before the kernel starts, as with the USB console.
+
+Fastboot is reached from a new boot menu entry, "Fastboot (U-Boot)",
+or through the one-shot flag with a second value (test_magic_fastboot).
+Any key leaves fastboot (CMD_FASTBOOT_ABORT_KEYED), as does
+"fastboot continue"; the menu entry then shows the menu again.
+
+serial# is set from LK's /firmware/android/serialno, so U-Boot's gadgets
+carry the serial number LK's fastboot uses. "board" (getvar product) is
+the board part of the root compatible, and "platform" is mt6835.
+
+LMB_KEEP_CONTROL_FDT_RESERVED is enabled: the control device tree is LK's
+and holds the firmware carve-outs.
+
+Tested on the tablet:
+- getvar answers (version-bootloader, max-download-size 0x10000000,
+  serialno); flash and erase of a made-up partition fail with
+  "Unsupported command" (the 4 KiB payload only reached the buffer).
+- "fastboot --header-version 2 --dtb ... boot Image initramfs.cpio":
+  21.6 MB downloaded in 0.5 s, kernel copied to 0x80000000, Linux running
+  with the sycamore device tree, LK's 37 carve-outs, Wi-Fi and display.
+- The same without --dtb: Linux on LK's device tree, Wi-Fi and display.
+- On the host, U-Boot's gadget disconnected 1.4 s before Linux's gadget
+  enumerated.
+---
+ arch/arm/mach-mediatek/mt6835/init.c | 27 ++++++++++++++
+ board/mediatek/mt6835/mt6835.env     | 56 ++++++++++++++++++++++++++--
+ configs/mt6835_defconfig             |  7 +++-
+ 3 files changed, 85 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index b417def1..1575b439 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -451,6 +451,33 @@ int board_late_init(void)
+ 	if (IS_ENABLED(CONFIG_BUTTON_KEYBOARD))
+ 		env_set("stdin", "serial,button-kbd");
+ 
++	/*
++	 * The device serial number LK passes to Android. As "serial#" it is
++	 * also the USB serial number of U-Boot's gadgets (fastboot, console),
++	 * so that "fastboot devices" lists the tablet under the same number
++	 * as LK's fastboot.
++	 */
++	if (!env_get("serial#")) {
++		int fw = fdt_path_offset(fdt, "/firmware/android");
++		const char *sn = fw < 0 ? NULL :
++				 fdt_getprop(fdt, fw, "serialno", NULL);
++
++		if (sn && *sn)
++			env_set("serial#", sn);
++	}
++
++	/*
++	 * "fastboot getvar product": the board part of the root compatible
++	 * ("lenovo,sycamore" gives "sycamore").
++	 */
++	if (!env_get("board")) {
++		const char *compat = fdt_getprop(fdt, 0, "compatible", NULL);
++		const char *board = compat ? strchr(compat, ',') : NULL;
++
++		if (board && board[1])
++			env_set("board", board + 1);
++	}
++
+ 	if (chosen < 0)
+ 		return 0;
+ 	start = mt6835_chosen_u64(fdt, chosen, "linux,initrd-start");
+diff --git a/board/mediatek/mt6835/mt6835.env b/board/mediatek/mt6835/mt6835.env
+index a009749b..6f9164a4 100644
+--- a/board/mediatek/mt6835/mt6835.env
++++ b/board/mediatek/mt6835/mt6835.env
+@@ -58,6 +58,44 @@ usb_console=
+ 	setenv stdout serial,vidconsole,usbacm;
+ 	setenv stderr serial,vidconsole,usbacm
+ 
++/*
++ * Fastboot on the USB-C port, for "fastboot boot" and "fastboot getvar":
++ * U-Boot has no flash or erase support (FASTBOOT_FLASH is off), so
++ * fastboot can start a kernel but cannot change storage.
++ *
++ * "fastboot boot" takes an Android boot image, which host fastboot makes
++ * from a kernel and a ramdisk:
++ *   fastboot boot Image initramfs.cpio
++ *       with LK's device tree (fdtaddr below);
++ *   fastboot --header-version 2 --dtb board.dtb boot Image initramfs.cpio
++ *       with that device tree, into which ft_board_setup() copies LK's
++ *       per-boot data.
++ * The load addresses in the image are ignored: the kernel goes to
++ * kernel_addr_r, and bootm moves the ramdisk from the download buffer to
++ * free memory at the top, as it does for extlinux. An empty command line
++ * in the image (the default) keeps LK's; a non-empty one replaces it.
++ *
++ * The download buffer is free DRAM between the 0x9fff0000 and 0xbeb00000
++ * carve-outs. "fastboot boot" only marks the image for booting
++ * (fastboot_bootcmd): it starts once fastboot has returned, which stops
++ * the USB controller, so nothing the host sends can land in memory the
++ * kernel owns. Any key leaves fastboot, as does "fastboot continue".
++ */
++platform=mt6835
++fastboot_addr_r=0xa0000000
++fastboot_size=0x10000000
++fastboot_bootcmd=setenv fastboot_boot_pending 1
++fastboot_u=
++	setenv fastboot_boot_pending;
++	echo Fastboot: waiting for the host, any key to leave;
++	fastboot -l ${fastboot_addr_r} -s ${fastboot_size} usb 0;
++	if test -n "${fastboot_boot_pending}"; then
++		setenv fastboot_boot_pending;
++		setenv bootargs;
++		setenv fdtaddr ${fdtcontroladdr};
++		bootm ${fastboot_addr_r};
++	fi
++
+ /*
+  * Boot menu, shown on every boot for "bootdelay" seconds (2) with the
+  * first entry as the default. Any key stops the countdown; volume up and
+@@ -67,14 +105,17 @@ usb_console=
+  * from /boot, for when that one does not boot. "U-Boot console" (added by
+  * bootmenu) leaves the menu for the prompt, which is only usable over the
+  * USB console.
++ * "Fastboot (U-Boot)" comes back to the menu when fastboot is left without
++ * booting (a key, "fastboot continue") or the image does not boot.
+  */
+ bootmenu_0=Linux=run bootcmd
+ bootmenu_1=Linux, previous kernel=setenv pxe_label_override previous; run bootcmd
+ bootmenu_2=Linux, device tree from LK=setenv pxe_label_override xt2575-lkdt; run bootcmd
+ bootmenu_3=Linux from vendor_boot (payload)=run boot_payload
+-bootmenu_4=USB console=run usb_console
+-bootmenu_5=LK fastboot=run fastboot_lk
+-bootmenu_6=Restart=reset
++bootmenu_4=Fastboot (U-Boot)=run fastboot_u; bootmenu
++bootmenu_5=USB console=run usb_console
++bootmenu_6=LK fastboot=run fastboot_lk
++bootmenu_7=Restart=reset
+ 
+ /*
+  * One-shot test hook for bring-up. Linux writes test_magic to test_flag
+@@ -82,10 +123,13 @@ bootmenu_6=Restart=reset
+  * clears the word first, then runs "test_cmd". If the test hangs, the
+  * watchdog resets the board and the next boot finds no request, so a
+  * hanging test cannot turn into a boot loop. A test that sets "test_stay"
+- * leaves U-Boot at its prompt instead of booting.
++ * leaves U-Boot at its prompt instead of booting. test_magic_fastboot
++ * instead starts fastboot (as the boot menu's "Fastboot (U-Boot)"), then
++ * boots as usual once fastboot is left without booting.
+  */
+ test_flag=0x4816fff0
+ test_magic=0x58544553
++test_magic_fastboot=0x58544642
+ test_cmd=
+ 	echo Test: USB console;
+ 	if run usb_console; then
+@@ -99,6 +143,10 @@ bootcmd=
+ 		mw.l ${test_flag} 0;
+ 		run test_cmd;
+ 	fi;
++	if itest.l *${test_flag} == ${test_magic_fastboot}; then
++		mw.l ${test_flag} 0;
++		run fastboot_u;
++	fi;
+ 	if test -z "${test_stay}"; then
+ 		run boot_ufs;
+ 		run boot_payload;
+diff --git a/configs/mt6835_defconfig b/configs/mt6835_defconfig
+index d999f0ed..99220ead 100644
+--- a/configs/mt6835_defconfig
++++ b/configs/mt6835_defconfig
+@@ -13,6 +13,7 @@ CONFIG_WATCHDOG_TIMEOUT_MSECS=31000
+ CONFIG_DEBUG_UART_BASE=0x4811f000
+ CONFIG_DEBUG_UART_CLOCK=0
+ CONFIG_DEBUG_UART=y
++CONFIG_ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR=y
+ CONFIG_FIT=y
+ CONFIG_SUPPORT_RAW_INITRD=y
+ CONFIG_AUTOBOOT_MENU_SHOW=y
+@@ -22,6 +23,7 @@ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ CONFIG_BOARD_LATE_INIT=y
+ CONFIG_HUSH_PARSER=y
+ CONFIG_CMD_BOOTMENU=y
++CONFIG_CMD_FASTBOOT_ABORT_KEYED=y
+ CONFIG_CMD_GPIO=y
+ CONFIG_CMD_PART=y
+ CONFIG_CMD_UFS=y
+@@ -36,6 +38,9 @@ CONFIG_OF_BOARD=y
+ CONFIG_BUTTON_REMAP_PHONE_KEYS=y
+ CONFIG_BUTTON_MTK_PMIC=y
+ CONFIG_CLK=y
++CONFIG_USB_FUNCTION_FASTBOOT=y
++CONFIG_FASTBOOT_BUF_ADDR=0xa0000000
++CONFIG_FASTBOOT_BUF_SIZE=0x10000000
+ CONFIG_DM_KEYBOARD=y
+ CONFIG_BUTTON_KEYBOARD=y
+ # CONFIG_MMC is not set
+@@ -57,7 +62,6 @@ CONFIG_USB_MTU3=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_GADGET_VENDOR_NUM=0x1d6b
+ CONFIG_USB_GADGET_PRODUCT_NUM=0x0104
+-CONFIG_USB_GADGET_DOWNLOAD=y
+ CONFIG_USB_FUNCTION_ACM=y
+ CONFIG_UFS=y
+ CONFIG_UFS_MEDIATEK=y
+@@ -70,3 +74,4 @@ CONFIG_VIDEO_SIMPLE=y
+ CONFIG_WDT=y
+ CONFIG_WDT_MTK=y
+ CONFIG_SYS_FDT_PAD=0x10000
++CONFIG_LMB_KEEP_CONTROL_FDT_RESERVED=y
+-- 
+2.56.1
+

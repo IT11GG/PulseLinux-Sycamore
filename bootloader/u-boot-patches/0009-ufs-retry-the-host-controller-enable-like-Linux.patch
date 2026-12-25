@@ -1,0 +1,68 @@
+From 5555cfcfd3507f9648f6adde148c2e766a132db5 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 20:02:49 -0500
+Subject: [PATCH 09/25] ufs: retry the host controller enable like Linux
+
+On MediaTek MT6835, with the controller left enabled by LK, the first
+enable after the stop timed out ("Controller enable failed", -EIO),
+and only a second probe of the whole controller succeeded. Linux
+retries the stop/enable sequence (ufshcd_hba_execute_hce()); do the
+same, up to three times, and only report a failure that persists.
+---
+ drivers/ufs/ufs-uclass.c | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/ufs/ufs-uclass.c b/drivers/ufs/ufs-uclass.c
+index 2ca4fb2a..264b3961 100644
+--- a/drivers/ufs/ufs-uclass.c
++++ b/drivers/ufs/ufs-uclass.c
+@@ -593,7 +593,7 @@ static inline void ufshcd_hba_start(struct ufs_hba *hba)
+ /**
+  * ufshcd_hba_enable - initialize the controller
+  */
+-static int ufshcd_hba_enable(struct ufs_hba *hba)
++static int ufshcd_hba_enable_once(struct ufs_hba *hba)
+ {
+ 	int retry;
+ 	int ret;
+@@ -630,7 +630,6 @@ static int ufshcd_hba_enable(struct ufs_hba *hba)
+ 		if (retry) {
+ 			retry--;
+ 		} else {
+-			dev_err(hba->dev, "Controller enable failed\n");
+ 			return -EIO;
+ 		}
+ 		mdelay(5);
+@@ -649,6 +648,29 @@ static int ufshcd_hba_enable(struct ufs_hba *hba)
+ 	return 0;
+ }
+ 
++/*
++ * A controller that the previous stage left enabled may miss the first
++ * enable after the stop (seen on MediaTek MT6835 after LK). Retry the whole
++ * stop/enable sequence, as Linux does (ufshcd_hba_execute_hce()).
++ */
++static int ufshcd_hba_enable(struct ufs_hba *hba)
++{
++	int tries = 3;
++	int ret;
++
++	do {
++		ret = ufshcd_hba_enable_once(hba);
++		if (ret != -EIO)
++			return ret;
++		dev_warn(hba->dev, "Controller enable failed, %s\n",
++			 tries > 1 ? "retrying" : "giving up");
++		ufshcd_hba_stop(hba);
++		mdelay(1);
++	} while (--tries);
++
++	return ret;
++}
++
+ /**
+  * ufshcd_host_memory_configure - configure local reference block with
+  *				memory offsets
+-- 
+2.56.1
+

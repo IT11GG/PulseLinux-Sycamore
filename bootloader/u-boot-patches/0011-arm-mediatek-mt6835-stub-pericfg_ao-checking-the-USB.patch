@@ -1,0 +1,132 @@
+From d352a7e739e4af82bf537f3edee4bf5eb566d637 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 20:48:51 -0500
+Subject: [PATCH 11/25] arm: mediatek: mt6835: stub pericfg_ao, checking the
+ USB clocks
+
+The USB controller (mtu3) takes its sys, xhci and frame-counter clocks
+from pericfg_ao. Bind pericfg_ao to the placeholder clock provider too,
+but check those three clocks instead of trusting them: enabling one
+reads the gate, mux and PLL state it depends on (pericfg_ao gate status,
+topckgen usb_sel/ssusb_xhci_sel, apmixedsys UNIVPLL) and fails with -EIO
+if any of it is off. An access to the controller with a gated clock
+hangs the bus, so the driver's probe fails cleanly instead.
+
+The reads are the same registers the Linux bring-up checked through
+/dev/mem before loading the USB modules; LK left all of them on in
+every logged boot (e.g. UNIVPLL_CON0 0xff8000e1, CLK_CFG_5 0x01020101,
+pericfg_ao 0x11036014 = 0).
+---
+ arch/arm/mach-mediatek/mt6835/clk-stub.c | 73 +++++++++++++++++++++++-
+ 1 file changed, 70 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/clk-stub.c b/arch/arm/mach-mediatek/mt6835/clk-stub.c
+index f2fb4475..1914a43b 100644
+--- a/arch/arm/mach-mediatek/mt6835/clk-stub.c
++++ b/arch/arm/mach-mediatek/mt6835/clk-stub.c
+@@ -8,11 +8,54 @@
+  * accepts every clock and changes nothing, so a consumer works exactly as
+  * long as LK's clock state holds. Rates are only remembered, not applied.
+  *
++ * Some clocks are checked instead of trusted: enabling them reads the
++ * gate, mux and PLL state they depend on (read only) and fails with -EIO
++ * when any of it is off. An access to a block whose clock is gated hangs
++ * the bus for good, so a consumer that sees the error stops before that.
++ *
+  * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
+  */
+ 
+ #include <clk-uclass.h>
+ #include <dm.h>
++#include <log.h>
++#include <asm/io.h>
++
++/* pericfg_ao clock IDs, as numbered by the Linux MT6835 clock binding */
++#define CLK_PERAO_USB_FRMCNT	19
++#define CLK_PERAO_USB_SYS	20
++#define CLK_PERAO_USB_XHCI	21
++
++/*
++ * One condition a clock needs: (readl(reg) & mask) == val. Registers are
++ * physical addresses (U-Boot maps MMIO 1:1): apmixedsys 0x1000c000
++ * (UNIVPLL_CON0 bit 0 = PLL on), topckgen 0x10000000 (CLK_CFG_n "pdn" bits,
++ * set = mux output gated) and pericfg_ao 0x11036000 (gate status registers,
++ * set = clock gated), as in MediaTek's MT6835 clock driver.
++ */
++struct mt6835_clk_check {
++	ulong id;
++	ulong reg;
++	u32 mask;
++	u32 val;
++	const char *what;
++};
++
++#define UNIVPLL_CON0		0x1000c308
++#define CLK_CFG_5		0x10000060
++#define CLK_CFG_6		0x10000070
++#define PERAO_CG_0_STA		0x11036010
++#define PERAO_CG_1_STA		0x11036014
++
++static const struct mt6835_clk_check mt6835_perao_checks[] = {
++	{ CLK_PERAO_USB_SYS, UNIVPLL_CON0, BIT(0), BIT(0), "univpll" },
++	{ CLK_PERAO_USB_SYS, CLK_CFG_5, BIT(31), 0, "usb_sel" },
++	{ CLK_PERAO_USB_SYS, PERAO_CG_1_STA, BIT(1), 0, "perao_usb_sys" },
++	{ CLK_PERAO_USB_XHCI, CLK_CFG_6, BIT(7), 0, "ssusb_xhci_sel" },
++	{ CLK_PERAO_USB_XHCI, PERAO_CG_1_STA, BIT(2), 0, "perao_usb_xhci" },
++	{ CLK_PERAO_USB_FRMCNT, PERAO_CG_0_STA, BIT(31), 0, "perao_usb_frmcnt" },
++	{ }
++};
+ 
+ static ulong mt6835_clk_stub_set_rate(struct clk *clk, ulong rate)
+ {
+@@ -24,7 +67,27 @@ static ulong mt6835_clk_stub_get_rate(struct clk *clk)
+ 	return clk->rate;
+ }
+ 
+-static int mt6835_clk_stub_nop(struct clk *clk)
++static int mt6835_clk_stub_enable(struct clk *clk)
++{
++	const struct mt6835_clk_check *c;
++	u32 v;
++
++	c = (const struct mt6835_clk_check *)dev_get_driver_data(clk->dev);
++	for (; c && c->what; c++) {
++		if (c->id != clk->id)
++			continue;
++		v = readl(c->reg);
++		if ((v & c->mask) != c->val) {
++			log_err("%s: clock %lu needs %s, which is off (%#lx = %#x)\n",
++				clk->dev->name, clk->id, c->what, c->reg, v);
++			return -EIO;
++		}
++	}
++
++	return 0;
++}
++
++static int mt6835_clk_stub_disable(struct clk *clk)
+ {
+ 	return 0;
+ }
+@@ -32,12 +95,16 @@ static int mt6835_clk_stub_nop(struct clk *clk)
+ static const struct clk_ops mt6835_clk_stub_ops = {
+ 	.set_rate = mt6835_clk_stub_set_rate,
+ 	.get_rate = mt6835_clk_stub_get_rate,
+-	.enable = mt6835_clk_stub_nop,
+-	.disable = mt6835_clk_stub_nop,
++	.enable = mt6835_clk_stub_enable,
++	.disable = mt6835_clk_stub_disable,
+ };
+ 
+ static const struct udevice_id mt6835_clk_stub_ids[] = {
+ 	{ .compatible = "mediatek,mt6835-topckgen" },
++	{
++		.compatible = "mediatek,mt6835-pericfg-ao",
++		.data = (ulong)mt6835_perao_checks,
++	},
+ 	{ }
+ };
+ 
+-- 
+2.56.1
+

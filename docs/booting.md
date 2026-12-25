@@ -11,7 +11,8 @@ stock firmware `ZUI_17.5.10.020`. Other firmware versions may differ.
   unlocked, LK accepts images signed with any key (`vbmeta` signed with the
   AOSP test key works).
 - **Slot A only.** Lenovo LK has no `fastboot boot`, so every test kernel is
-  flashed to slot A. **Slot B cannot boot at all while the bootloader is
+  flashed to slot A (unless U-Boot runs after LK, see [u-boot.md](u-boot.md):
+  then kernels are files in `/boot`, and U-Boot has `fastboot boot`). **Slot B cannot boot at all while the bootloader is
   unlocked.** When unlocked, LK's AVB code loads `boot`, `vendor_boot` and
   `init_boot` at their full partition size into a fixed 140 MiB pool. Slot A
   needs 64 + 64 + 8 MiB, which fits. Slot B needs 64 + 64 + 15 MiB, because
@@ -72,6 +73,9 @@ bring-up init have escape hatches:
   restarts straight into fastboot.
 - **The ramdisk init** restarts into fastboot after `xthold=` seconds,
   unless it has handed over to a root filesystem.
+- **With U-Boot after LK**, its boot menu (volume keys and power) has
+  entries for the previous kernel, LK's device tree, and LK's fastboot
+  ([u-boot.md](u-boot.md)).
 
 A hard hang (bus lockup) gets past all of these. Hold Power for about 10 s
 to reset. If LK itself loops (an image it rejects), use the preloader
