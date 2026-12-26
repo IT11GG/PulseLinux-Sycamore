@@ -3,6 +3,7 @@
 /dts-v1/;
 #include "mt6835.dtsi"
 #include "mt6835-pinfunc.h"
+#include <dt-bindings/gpio/gpio.h>
 
 / {
 	model = "Lenovo Idea Tab TB336FU (sycamore_row_wifi)";
@@ -21,6 +22,26 @@
  * No unverified electrical defaults or pin muxes for external peripherals.
  */
 &pio {
+	tb336fu_spi_pins: spi-pins {
+		pins {
+			pinmux = <PINMUX_GPIO68__FUNC_SPI3_CLK>,
+				 <PINMUX_GPIO69__FUNC_SPI3_CSB>,
+				 <PINMUX_GPIO70__FUNC_SPI3_MO>,
+				 <PINMUX_GPIO71__FUNC_SPI3_MI>;
+		};
+	};
+
+	tb336fu_sd_pins: sd-pins {
+		pins {
+			pinmux = <PINMUX_GPIO73__FUNC_MSDC1_CLK>,
+				 <PINMUX_GPIO74__FUNC_MSDC1_CMD>,
+				 <PINMUX_GPIO75__FUNC_MSDC1_DAT0>,
+				 <PINMUX_GPIO76__FUNC_MSDC1_DAT1>,
+				 <PINMUX_GPIO77__FUNC_MSDC1_DAT2>,
+				 <PINMUX_GPIO78__FUNC_MSDC1_DAT3>;
+		};
+	};
+
 	tb336fu_touch_irq: touch-irq-pins {
 		pins {
 			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
@@ -32,7 +53,7 @@
 	status = "disabled";
 
 	pmic@3 {
-		compatible = "mediatek,mt6319-regulator", "mediatek,mt6315-regulator";
+		/* Vendor mt6319@3 has a separate mt6315_3-regulator child. */
 		reg = <3 SPMI_USID>;
 		status = "disabled";
 		/* GPU rail assignment and constraints have not been established. */
@@ -77,11 +98,18 @@
 };
 
 &spi3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&tb336fu_spi_pins>;
 	status = "disabled";
 	/* GPIO9 IRQ, GPIO43 reset. No assumed flags, delays or rails. */
 	touchscreen@0 {
 		reg = <0>;
 		spi-max-frequency = <10000000>;
+		firmware-name = "himax_boe_fw.bin";
+		/* Shared vendor node sets CPHA. Do not assume donor mode 3. */
+		spi-cpha;
+		pinctrl-names = "default";
+		pinctrl-0 = <&tb336fu_touch_irq>;
 		touchscreen-size-x = <16000>;
 		touchscreen-size-y = <25600>;
 		status = "disabled";
@@ -94,6 +122,10 @@
 	status = "disabled";
 	/* BOE 1600x2560 90Hz. Do not bind without DSC and supply validation. */
 	panel@0 {
+		/* Stock panel,sycamore. No driver match or power sequence. */
+		reset-gpios = <&pio 86 GPIO_ACTIVE_HIGH>;
+		pm-enable-gpios = <&pio 87 GPIO_ACTIVE_HIGH>;
+		bias-gpios = <&pio 150 GPIO_ACTIVE_HIGH>, <&pio 151 GPIO_ACTIVE_HIGH>;
 		reg = <0>;
 		status = "disabled";
 	};
@@ -101,10 +133,25 @@
 
 &disp_pwm { status = "disabled"; };
 &mipi_tx0 { status = "disabled"; };
-&gpu { status = "disabled"; };
+&performance { status = "disabled"; };
+&gpu {
+	status = "disabled";
+	/delete-property/ operating-points-v2;
+};
+/delete-node/ &gpu_opp_table;
 &ufshci { status = "disabled"; };
 &mmc0 { status = "disabled"; };
-&mmc1 { status = "disabled"; };
+&mmc1 {
+	status = "disabled";
+	bus-width = <4>;
+	no-sdio;
+	no-mmc;
+	cd-gpios = <&pio 14 GPIO_ACTIVE_HIGH>;
+	pinctrl-names = "default", "state_uhs";
+	pinctrl-0 = <&tb336fu_sd_pins>;
+	pinctrl-1 = <&tb336fu_sd_pins>;
+	/* VMCH_EINT_LOW is not generic VMCH. No supplies or UHS yet. */
+};
 &ssusb { status = "disabled"; };
 &usb_host { status = "disabled"; };
 &u2port0 { status = "disabled"; };
