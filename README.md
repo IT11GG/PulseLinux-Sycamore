@@ -1,3 +1,11 @@
+# PulseLinux-Sycamore · Lenovo TB336FU
+
+**Phase 2C · Offline only. Physical boot is blocked.** [Ukrainian project guide](README-UA.md) · [Hardware evidence](tb336fu/reports/phase2c.md) · [Boot checklist](tb336fu/reports/boot-readiness.md).
+
+Do not use the donor installation instructions below on the TB336FU. Work for this board lives under [tb336fu/](tb336fu/). The original upstream documentation follows for attribution and comparison.
+
+---
+
 # Mainline Linux on the moto pad 2026 (XT2575, MediaTek MT6835)
 
 > [!WARNING]

@@ -1,55 +1,48 @@
-# PulseLinux-Sycamore · Phase 2B · TB336FU
+# PulseLinux-Sycamore · Phase 2C
 
-**Офлайн-збірка та тести пройшли. Фізичний запуск залишається заблокованим.** Не застосовуйте донорські сценарії інсталяції, створення образів або змін завантажувача. У цій фазі не було доступу до планшета, Rescue, змін GPT або запису розділів. Звичайні Linux Image, окремі initramfs і DTB не є Android boot images.
+**STOP для фізичного старту.** Офлайн-порт Lenovo Idea Tab TB336FU, MT6835. Android опитано тільки на читання через авторизований ADB. Без перезавантаження, розблокування, Rescue, запису розділів, зміни LK або створення Android boot images. Не застосовувати засоби встановлення донора до TB336FU.
 
-## Де шукати результати
+- [Готовність компонентів, BOE, Himax, PMIC та GPU](tb336fu/reports/phase2c.md)
+- [Фізичні межі Android і невідомі адреси](tb336fu/reports/runtime-memory.md)
+- [Контрольний список завантаження та відновлення](tb336fu/reports/boot-readiness.md)
+- [Граф живлення Graphviz](tb336fu/reports/power.dot) і [первинні числові дані](tb336fu/hardware/stock.json)
+- [CONNSYS 372 → 180 → 132](tb336fu/reports/connsys-2c.md)
+- [Майбутні тести графіки](tb336fu/graphics/future.md) і [безпека живлення](tb336fu/reports/power-safety.md)
 
-- [Матриця готовності, PMIC, BOE, Himax, GPU, Mesa та microSD](tb336fu/reports/readiness.md)
-- [Карта фізичної пам’яті й перевірка меж](tb336fu/reports/memory-map.md)
-- [Аудит попередніх комітів та 372 попереджень CONNSYS](tb336fu/reports/audit.md)
-- [Контрольний список живлення та температури](tb336fu/reports/power-safety.md)
-- [Офіційне відновлення і потрібні підтвердження](tb336fu/reports/recovery.md)
-- [Числові дані .321](tb336fu/hardware/stock.json) та [стан карти пам’яті](tb336fu/hardware/memory.json).
+Інші звіти 2B залишено як історичні матеріали. Поточний стан відображено у звітах вище. Гілка feature/tb336fu-boot-readiness продовжує a92e9c7. Збережено [історію донора](https://github.com/jimmielin/xt2575-mainline-linux/tree/c749f3862e39650552e2017acd01fc159eaa6b31), окремо зафіксовано [дерево ядра](https://github.com/jimmielin/linux/tree/42f8bad04d3e208a652621088b6f6c25a7588664). Це модифіковане дерево Linux 7.4.
 
-Локальна гілка `feature/tb336fu-hardware-enablement` продовжує `feature/tb336fu-bringup` з db4e3cb у `D:\Projects\PulseLinux-Sycamore`. [База донора](https://github.com/jimmielin/xt2575-mainline-linux/tree/c749f3862e39650552e2017acd01fc159eaa6b31) та [ядро MT6835 Linux 7.4](https://github.com/jimmielin/linux/tree/42f8bad04d3e208a652621088b6f6c25a7588664) збережені. Відкривайте репозиторій з WSL Git. Для двох оригінальних символьних посилань systemd Git for Windows може показувати хибні зміни.
+## Результати
 
-## Відтворення
+Інкрементальна перебудова трьох ARM64 Image з перекомпіляцією init/main, BOE і Himax. DTC, dtbs_check, перевірка bindings та DTB, UBSan, Clang Static Analyzer, sparse для обох модулів, KUnit 6/6 у QEMU, BusyBox initramfs, перевірка імпортів семи модулів. Сім тестів пам’яті, два графа живлення, чотири thermal, два панелі та два формату firmware. Остаточні перевірки зон і GPU повторено окремо після наскрізної збірки. В ARM64 userspace пройдено EGL/GLES pixel readback через softpipe і тест Weston headless. Фізичне прискорення не доведено.
 
-З архіву відновіть історію через `git clone -b feature/tb336fu-hardware-enablement PulseLinux.bundle PulseLinux-Sycamore` або використайте наявний репозиторій. Патчі patches/ призначені для бази db4e3cb. kernel-integration.diff показує зміни дерева ядра, які також вносять скрипти. Не накладайте їх двічі. У radio.bundle збережено вихідну базу CONNSYS до змін 2B. hardware/connsys.patch застосовується в окремому клоні автоматично.
+## Відтворення у WSL Ubuntu 24.04
 
-WSL Ubuntu 24.04. Наявний кеш `/var/tmp/pulse-tb336fu-2a` створений root. Для окремого відтворення виберіть новий робочий каталог на Linux ext4 без пробілів. Перший запуск потребує мережі для вихідних кодів, пакунків і sparse. Після підготовки кешу тести працюють без планшета. Повне ядро не входить у ZIP.
+Для відновлення із ZIP можна виконати `git clone -b feature/tb336fu-boot-readiness PulseLinux.bundle PulseLinux-Sycamore`. Для наявного репозиторію перейти до каталогу tb336fu. Використовувати Git у WSL, оскільки Git for Windows може інакше трактувати два upstream symlink у rootfs-overlay.
 
 ```bash
 cd /mnt/d/Projects/PulseLinux-Sycamore/tb336fu
-export W="$HOME/pulse-build-2b"
+export W="$HOME/pulse-2c-build"
 bash scripts/setup.sh
-JOBS=7 bash scripts/build.sh
+bash graphics/prepare.sh
+GRAPHICS=1 JOBS=7 bash scripts/build.sh
 ```
 
-Для збірки без радіомодулів додайте `RADIO=0`. Вивід у W/run.*. Під час повторення з архіву можна клонувати radio.bundle в порожній W/radio до build.sh. Для перевірки файлів ZIP у корені розпакованого пакета виконайте `sha256sum -c SHA256SUMS`.
+Вибирайте новий каталог ext4 без пробілів. На цьому ПК поточні результати в /var/tmp/pulse-tb336fu-2a у WSL, власник root. Для першої підготовки потрібна мережа. Графічний профіль отримує підписані індекси Ubuntu Noble, завантажує пакети ARM64 у відокремлений кеш та розпаковує їх без інсталяції у Windows. Це тестова збірка, не образ ОС. Для звичайного запуску без графіки пропустити graphics/prepare.sh та GRAPHICS=1. RADIO=0 пропускає радіомодулі. Логи у W/run.*. В архіві є маніфест пакетів, вихідні зміни, модулі та Image. Самі пакети Mesa завантажуються скриптом.
 
-## Перевірки
-
-1. Повторна інкрементальна збірка з перекомпіляцією init/main.o у трьох профілях та ключових драйверів development. Нові Image для minimal, development та virt. В ARM64 vmlinux не знайдено невизначених символів. Перевірено залежності семи зовнішніх модулів. DTC, dtbs_check, dt-doc-validate та dt-validate -m пройдено. Першу помилку схеми MMC усунено після підтвердження однакового mux у state_uhs і default.
-2. Хостові тести UBSan і Clang Static Analyzer, Clang для двох драйверів із прапорцями Kbuild, sparse з коміту 56b9aef7e92602dceb11a8d9e4f17026405edb79. Пакет Ubuntu і збірка з Git показують однакову версію 0.6.4. Лише перевірена збірка з Git пройшла checker-valid для потрібного синтаксису.
-3. QEMU virt без дисків та мережі, KUnit 5/5, діагностичний initramfs BusyBox, інтерактивна shell, proc/sys ro. Окремо 4 групи тестів пам’яті, 3 thermal та 1 формат Himax. Тест температури запускався окремо і доданий до build.sh. Випробування регістрів використовують синтетичні дані. Реальної I²C-транзакції не було.
-4. Зовнішні модулі зберігаються окремо від initramfs. Clang CONNSYS 372 → 180. Новий опис Wi-Fi перевірено окремою збіркою. logs/replay.log містить остаточний повний журнал радіомодулів. logs/final.log показує попередній наскрізний запуск. Конфігурації Kconfig, фактичні .config під назвою kernel.config та результати збірки містяться в ZIP.
-
-## Робота з власними даними
-
-Для повторення витягу з власних файлів заводського пакета використовуйте чистий FDT без заголовка Android DT table. Для .321 база та overlay починалися зі зміщення 64 у відповідних таблицях. Перевірте контрольні суми у logs/stock-hashes.txt.
+scripts/zones.py — окремий необов’язковий збирач тільки для читання. Не входить до build.sh. Потребує adb у PATH та єдиного авторизованого TB336FU. Інші офлайн-тести використовують збережені hardware/zones.json і runtime.json без серійного номера.
 
 ```bash
-fdtoverlay -i base -o stock overlay
-"$W/env/bin/python" scripts/evidence.py stock > "$W/stock-check.json"
-cmp hardware/stock.json "$W/stock-check.json"
 python3 tests/memory.py
+python3 tests/power_graph.py
 python3 tests/thermal.py
+python3 -B tests/panel.py
 python3 scripts/himax.py --test
+python3 tests/board.py
+python3 tests/qemu.py
 ```
 
-Права на поширення himax_boe_fw.bin не підтверджені. У комплекті немає бінарного файла. `python3 scripts/himax.py /path/to/extracted/vendor` перевіряє структуру локального firmware/himax_boe_fw.bin за форматом донора й обчислює SHA-256. За потреби другий аргумент задає наявний приватний каталог поза репозиторієм для копії без перезапису. Це не тест автентичності чи сумісності. Не використовуйте himax_boe_mp.bin як заміну.
+За наявності локального розпакованого vendor_boot .321 перевірити оригінальну таблицю через `python3 scripts/panel.py /path/to/panel-boe-sycamore-90hz-drv.ko`. Для власного vendor використати `python3 scripts/himax.py /path/to/vendor`. Копіювання потребує --out поза репозиторієм, --build із точним incremental .321 і --sha256 з незалежного еталона. Такий хеш реальної firmware наразі невідомий. Наявність файла не підтверджує версію мікроконтролера. Пропрієтарних модулів, firmware або NVRAM у комплекті немає.
 
-Монітор SGM41513D зберігає перетворення за [таблицями SG Micro](https://www.sg-micro.com/rect/assets/58a4fe4d-da1d-49a3-b312-5664211d9016/SGM41513_SGM41513A_SGM41513D.pdf#page=39). REG04 є заданою напругою, не виміром батареї. Без даних збігу драйвер відмовляє до доступу до шини. UPM7610 без підтвердженої карти регістрів не виконує операцій. Немає заряджання, OTG, PD або керування VBUS з цих прототипів.
+Архів перевіряється через `sha256sum -c SHA256SUMS`. patches/ відносно a92e9c7. kernel-integration.diff відносно окремого дерева Linux відображає дії скриптів, не застосовуйте вдруге. hardware/connsys.patch містить сумарні зміни для оригінального radio.bundle. На наявній збірці 2B використовується новий клон у W/phase2c/clean.
 
-Збережені ліцензії та авторство донора. Нові тести й код ядра GPL-2.0-only, DTS також BSD-2-Clause. Для BusyBox-static arm64 додано повідомлення в licenses/ та [посилання на джерела Ubuntu](https://launchpad.net/ubuntu/+source/busybox/1:1.36.1-6ubuntu3.1).
+Збережено COPYING і заголовки ліцензій upstream. Код ядра та тести GPL-2.0-only, DTS також BSD-2-Clause. Повідомлення BusyBox у licenses/ архіву, [вихідні коди Ubuntu](https://launchpad.net/ubuntu/+source/busybox/1:1.36.1-6ubuntu3.1).
