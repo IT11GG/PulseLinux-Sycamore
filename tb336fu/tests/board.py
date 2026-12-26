@@ -49,3 +49,16 @@ def field(key):
 hz=field('clock')*1000/(field('htotal')*field('vtotal'))
 need((field('hdisplay'),field('vdisplay'),round(hz))==(1600,2560,90),'donor panel geometry, candidate Hz %.3f'%hz)
 print('NO BOOT: address map, panel sequence, thermal calibration and rail control unresolved')
+cfg=(w/'tb336fu_development/.config').read_text().splitlines()
+need(all('CONFIG_'+key+'=y' in cfg for key in ('DRM_MEDIATEK','DRM_PANFROST','MTK_IOMMU',
+    'MTK_LVTS_THERMAL','DEVFREQ_THERMAL','MTK_SCPSYS_PM_DOMAINS')),'DRM/IOMMU/thermal dependencies')
+need(val(gpu,'clocks')==val('/soc/clock-controller@13fbf000','phandle')+[0],'MFGCFG BG3D gate')
+pd=val(gpu,'power-domains')
+need(len(pd)==4 and pd[0]==pd[2] and pd[1::2]==[15,16] and
+     read(dt,gpu,'power-domain-names')=='core0 core1','MFG2 and MFG3')
+need(read(dt,gpu,'compatible').split()[0]=='mediatek,mt6835-mali','MT6835 match')
+for i in range(2):
+    base='/thermal-zones/gpu%d-thermal'%i
+    need(val(base+'/trips/trip-alert','temperature')==[85000] and
+         val(base+'/cooling-maps/map0','cooling-device')[0]==val(gpu,'phandle')[0],
+         'dormant cooling map '+str(i))
