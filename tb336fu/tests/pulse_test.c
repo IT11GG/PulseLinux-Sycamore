@@ -77,7 +77,17 @@ static void bad_inputs(struct kunit *test)
 	KUNIT_EXPECT_EQ(test, pulse_temperature(1, 1, -1, 1), 0);
 }
 
+static void mt6319_metadata(struct kunit *test)
+{
+	KUNIT_EXPECT_EQ(test, pulse_mt6319_rail(3, 3, 300000, 1193750), 0);
+	KUNIT_EXPECT_EQ(test, pulse_mt6319_rail(3, 2, 300000, 1193750), -ENODEV);
+	KUNIT_EXPECT_EQ(test, pulse_mt6319_rail(4, 3, 300000, 1193750), -ENODEV);
+	KUNIT_EXPECT_EQ(test, pulse_mt6319_rail(3, 1, 299999, 1193750), -ERANGE);
+	KUNIT_EXPECT_EQ(test, pulse_mt6319_rail(3, 4, 300000, 1193751), -ERANGE);
+}
+
 static struct kunit_case cases[] = {
+	KUNIT_CASE(mt6319_metadata),
 	KUNIT_CASE(bad_inputs),
 	KUNIT_CASE(fault_vectors),
 	KUNIT_CASE(current_table), KUNIT_CASE(limits), KUNIT_CASE(tcpc_policy), {}

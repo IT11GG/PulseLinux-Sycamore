@@ -116,6 +116,17 @@ static inline int pulse_temperature(int valid, int mc, int low, int high)
 	return mc < low || mc > high ? -ERANGE : 0;
 }
 
+/* ROW .321 SPMI metadata validation only. No selector or write API. */
+static inline int pulse_mt6319_rail(unsigned int usid, unsigned int buck,
+				    int min_uv, int max_uv)
+{
+	if (usid != 3 || (buck != 1 && buck != 3 && buck != 4))
+		return -ENODEV;
+	if (min_uv < 300000 || max_uv > 1193750 || min_uv > max_uv)
+		return -ERANGE;
+	return 0;
+}
+
 enum pulse_role { PULSE_UNATTACHED, PULSE_DEVICE, PULSE_HOST };
 
 /* Validate board evidence only. GPIO number is not a Linux virtual IRQ. */
