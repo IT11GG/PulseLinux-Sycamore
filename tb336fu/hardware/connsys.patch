@@ -704,6 +704,63 @@ index 3c467e4..fe4784a 100755
  		    prNdisReq->ndisOidContent, prNdisReq->inNdisOidlength,
  		    &u4BufLen);
  	} else {
+diff --git a/gen4m/os/linux/hif/common/hal_pdma.c b/gen4m/os/linux/hif/common/hal_pdma.c
+index 633b5e0..dda4166 100644
+--- a/gen4m/os/linux/hif/common/hal_pdma.c
++++ b/gen4m/os/linux/hif/common/hal_pdma.c
+@@ -3269,6 +3269,12 @@ enum ENUM_CMD_TX_RESULT halWpdmaWriteCmd(struct GLUE_INFO *prGlueInfo,
+ 
+ 	KAL_HIF_TXRING_LOCK(prTxRing);
+ 
++	if (prCmdInfo->u4TxpLen > U32_MAX - prCmdInfo->u4TxdLen ||
++	    (prCmdInfo->u4TxpLen && !prCmdInfo->pucTxp) ||
++	    (prCmdInfo->u4TxdLen && !prCmdInfo->pucTxd)) {
++		ret = FALSE;
++		goto unlock;
++	}
+ 	u4TotalLen = prCmdInfo->u4TxdLen + prCmdInfo->u4TxpLen;
+ #if (CFG_SUPPORT_CONNAC2X == 1 || CFG_SUPPORT_CONNAC3X == 1)
+ 	if (u4TotalLen > prChipInfo->cmd_max_pkt_size) {
+diff --git a/gen4m/os/linux/hif/common/hif_mem.c b/gen4m/os/linux/hif/common/hif_mem.c
+index 915fa30..fc70c62 100644
+--- a/gen4m/os/linux/hif/common/hif_mem.c
++++ b/gen4m/os/linux/hif/common/hif_mem.c
+@@ -511,6 +511,11 @@ bool halCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
+ {
+ 	struct RTMP_DMABUF *prDmaBuf = &prTxCell->DmaBuf;
+ 
++	if (!prDmaBuf->AllocVa || !pucSrc1 ||
++	    (u4SrcLen2 && !pucSrc2) ||
++	    u4SrcLen1 > prDmaBuf->AllocSize ||
++	    u4SrcLen2 > prDmaBuf->AllocSize - u4SrcLen1)
++		return false;
+ 	memcpy(prDmaBuf->AllocVa, pucSrc1, u4SrcLen1);
+ 	if (pucSrc2 != NULL && u4SrcLen2 > 0)
+ 		memcpy(prDmaBuf->AllocVa + u4SrcLen1, pucSrc2, u4SrcLen2);
+@@ -525,6 +530,9 @@ bool halCopyPathCopyEvent(struct GL_HIF_INFO *prHifInfo,
+ 			 struct RTMP_DMABUF *prDmaBuf,
+ 			 uint8_t *pucDst, uint32_t u4Len)
+ {
++	if (!pucDst || !prDmaBuf || !prDmaBuf->AllocVa ||
++	    u4Len > prDmaBuf->AllocSize)
++		return false;
+ 	memcpy(pucDst, prDmaBuf->AllocVa, u4Len);
+ 
+ 	return true;
+@@ -719,7 +727,12 @@ bool halZeroCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
+ 			void *pucSrc2, uint32_t u4SrcLen2)
+ {
+ 	dma_addr_t rAddr;
+-	uint32_t u4TotalLen = u4SrcLen1 + u4SrcLen2;
++	uint32_t u4TotalLen;
++
++	if (!pucBuf || !pucSrc1 || (u4SrcLen2 && !pucSrc2) ||
++	    u4SrcLen2 > U32_MAX - u4SrcLen1)
++		return false;
++	u4TotalLen = u4SrcLen1 + u4SrcLen2;
+ 
+ 	prTxCell->pBuffer = pucBuf;
+ 
 diff --git a/gen4m/os/linux/include/gl_typedef.h b/gen4m/os/linux/include/gl_typedef.h
 index ebc4e65..33302e2 100644
 --- a/gen4m/os/linux/include/gl_typedef.h
