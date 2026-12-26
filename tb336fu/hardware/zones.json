@@ -1,0 +1,25 @@
+{
+  "page_size": 4096,
+  "zones": {
+    "DMA32": {
+      "spanned": 786432,
+      "present": 786432,
+      "managed": 735475,
+      "cma": 4096,
+      "start_pfn": 262144
+    },
+    "Normal": {
+      "spanned": 1310720,
+      "present": 1310720,
+      "managed": 1263280,
+      "cma": 114688,
+      "start_pfn": 1048576
+    },
+    "Movable": {
+      "spanned": 0,
+      "present": 0,
+      "managed": 0,
+      "cma": 0
+    }
+  }
+}

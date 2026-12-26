@@ -88,6 +88,32 @@ class Runtime(unittest.TestCase):
             self.assertRaises(ValueError,layout,m,dict(images,**{k:v}))
         self.assertRaises(ValueError,layout,dict(m,unknown=['TEE']),images)
 
+
+def zone_spans(data):
+    ps=data['page_size']
+    check(ps==4096,'page size')
+    regions=[]
+    for z in data['zones'].values():
+        check(all(type(n) is int for n in z.values()),'bad zone value')
+        check(0<=z['cma']<=z['managed']<=z['present']==z['spanned'],'holes or counters')
+        if not z['spanned']: continue
+        regions.append(span(z['start_pfn']*ps,z['spanned']*ps,bits=48))
+    disjoint(regions)
+    for key,field in [('MemTotal_KiB','managed'),('CmaTotal_KiB','cma')]:
+        check(sum(z[field] for z in data['zones'].values())*ps==actual[key]*1024,'counter mismatch')
+    return regions
+
+class Zones(unittest.TestCase):
+    def test_readback(self):
+        data=json.loads((root/'zones.json').read_text())
+        self.assertEqual(zone_spans(data),[(0x40000000,0x100000000),(0x100000000,0x240000000)])
+        self.assertEqual([z['cma']*4096//2**20 for z in data['zones'].values()],[16,448,0])
+        self.assertFalse(actual['usable'])
+        for key,value in [('start_pfn',262144),('cma',0),('managed',0),('present',1)]:
+            m=json.loads((root/'zones.json').read_text())
+            m['zones']['Normal'][key]=value
+            self.assertRaises(ValueError,zone_spans,m)
+
 if __name__=='__main__':
     if len(sys.argv)>1:
         print('usable declared:',validate(json.loads(Path(sys.argv[1]).read_text())))
