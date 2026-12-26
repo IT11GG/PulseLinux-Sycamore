@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/* TB336FU ROW .321. Offline validation only. Not an LK-compatible tree. */
+/dts-v1/;
+#include "mt6835.dtsi"
+#include "mt6835-pinfunc.h"
+
+/ {
+	model = "Lenovo Idea Tab TB336FU (sycamore_row_wifi)";
+	compatible = "lenovo,tb336fu", "mediatek,mt6835";
+	chassis-type = "tablet";
+
+	/* Runtime DRAM map and firmware carve-outs must come from this board. */
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+	};
+};
+
+/* Keep SoC CPU topology, PSCI, architectural timer, clocks and GIC.
+ * No unverified electrical defaults or pin muxes for external peripherals.
+ */
+&pio {
+	tb336fu_touch_irq: touch-irq-pins {
+		pins {
+			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
+		};
+	};
+};
+
+&spmi {
+	status = "disabled";
+
+	pmic@3 {
+		compatible = "mediatek,mt6319-regulator", "mediatek,mt6315-regulator";
+		reg = <3 SPMI_USID>;
+		status = "disabled";
+		/* GPU rail assignment and constraints have not been established. */
+	};
+
+	pmic@4 {
+		compatible = "mediatek,mt6377";
+		reg = <4 SPMI_USID>;
+		status = "disabled";
+	};
+};
+
+&i2c0 {
+	status = "disabled";
+	/* Second charger at 0x1a. Exact secondary part unknown. */
+	charger@1a {
+		reg = <0x1a>;
+		status = "disabled";
+	};
+};
+
+&i2c3 {
+	status = "disabled";
+	charger@1a {
+		reg = <0x1a>;
+		status = "disabled";
+	};
+	fuel-gauge@55 {
+		compatible = "mitsumi,mm8013";
+		reg = <0x55>;
+		status = "disabled";
+	};
+};
+
+&i2c7 {
+	status = "disabled";
+	/* UPM7610, vendor interrupt GPIO12. Polarity not ported. */
+	typec@60 {
+		reg = <0x60>;
+		status = "disabled";
+	};
+};
+
+&spi3 {
+	status = "disabled";
+	/* GPIO9 IRQ, GPIO43 reset. No assumed flags, delays or rails. */
+	touchscreen@0 {
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		touchscreen-size-x = <16000>;
+		touchscreen-size-y = <25600>;
+		status = "disabled";
+	};
+};
+
+&dsi0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "disabled";
+	/* BOE 1600x2560 90Hz. Do not bind without DSC and supply validation. */
+	panel@0 {
+		reg = <0>;
+		status = "disabled";
+	};
+};
+
+&disp_pwm { status = "disabled"; };
+&mipi_tx0 { status = "disabled"; };
+&gpu { status = "disabled"; };
+&ufshci { status = "disabled"; };
+&mmc0 { status = "disabled"; };
+&mmc1 { status = "disabled"; };
+&ssusb { status = "disabled"; };
+&usb_host { status = "disabled"; };
+&u2port0 { status = "disabled"; };
+&afe { status = "disabled"; };
+&i2c6 { status = "disabled"; };
+/* LVTS and trip tables are SoC definitions. No board NTC calibration yet. */
+&lvts_ap { status = "disabled"; };
+&lvts_mcu { status = "disabled"; };
+&{/thermal-zones} { status = "disabled"; };
+
+/* Donor-only firmware routing and EMI reservations require board-specific
+ * validation. Do not expose the vendor connectivity stack in either profile.
+ */
+/delete-node/ &btif;
+/delete-node/ &wifi;
+/delete-node/ &consys;
