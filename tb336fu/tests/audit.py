@@ -49,11 +49,12 @@ require(any(n.endswith('/typec@60') for n in nodes),'Type-C guard')
 require(not any(n.endswith('/wifi@18000000') for n in nodes),'unverified EMI')
 print('PASS: board identity, carveouts and disabled nodes')
 exports = set()
+radio_dir = pathlib.Path(os.getenv('RADIO_DIR',w/'phase2b/clean'))
 mods = list((w/'ext').glob('*.ko'))
 tables = [w/'tb336fu_development/Module.symvers']
 if os.getenv('RADIO','1') == '1':
-    mods += list((w/'radio').glob('*/*.ko'))
-    tables += list((w/'radio').glob('*/Module.symvers'))
+    mods += list(radio_dir.glob('*/*.ko'))
+    tables += list(radio_dir.glob('*/Module.symvers'))
     require(len(mods)==7,'expected five radio and two experimental modules')
 for f in tables:
     exports.update(line.split()[1] for line in f.read_text().splitlines())

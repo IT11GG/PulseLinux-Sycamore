@@ -1,0 +1,246 @@
+diff --git a/gen4m/include/nic/mac.h b/gen4m/include/nic/mac.h
+index 101cf5f..6cf30b7 100644
+--- a/gen4m/include/nic/mac.h
++++ b/gen4m/include/nic/mac.h
+@@ -2855,7 +2855,7 @@ __KAL_ATTRIB_PACKED_FRONT__
+ struct IE_SUPPORTED_CHANNELS {
+ 	uint8_t ucId;
+ 	uint8_t ucLength;
+-	uint8_t ucChannelNum[0];
++	uint8_t ucChannelNum[];
+ } __KAL_ATTRIB_PACKED__;
+ 
+ /* 7.3.2.20 Channel Switch Announcement element*/
+diff --git a/gen4m/include/nic/nic_rx.h b/gen4m/include/nic/nic_rx.h
+index c4dfc2d..8a17a2b 100644
+--- a/gen4m/include/nic/nic_rx.h
++++ b/gen4m/include/nic/nic_rx.h
+@@ -912,7 +912,7 @@ struct HW_MAC_RX_RPT_BLK {
+ struct HW_MAC_RX_REPORT {
+ 	uint32_t u4Header[RX_RPT_HDR_LEN];
+ 	uint32_t u4UserInfo[RX_RPT_USER_INFO_LEN];
+-	struct HW_MAC_RX_RPT_BLK rRxvBlk[0];
++	struct HW_MAC_RX_RPT_BLK rRxvBlk[];
+ };
+ 
+ struct SW_RFB {
+diff --git a/gen4m/mgmt/p2p_func.c b/gen4m/mgmt/p2p_func.c
+index e81d6d8..2a82214 100644
+--- a/gen4m/mgmt/p2p_func.c
++++ b/gen4m/mgmt/p2p_func.c
+@@ -4419,7 +4419,7 @@ void p2pFuncValidateRxActionFrame(struct ADAPTER *prAdapter,
+ 			break;
+ 
+ 		WLAN_GET_FIELD_BE24(prActFrame->ucActionDetails, &u4Oui);
+-		ucOuiType = prActFrame->ucActionDetails[3];
++		ucOuiType = ((struct WLAN_PUBLIC_VENDOR_ACTION_FRAME *)prActFrame)->ucSubType;
+ 		DBGLOG(P2P, TRACE, "Action: oui: 0x%x, type: 0x%x\n",
+ 			u4Oui, ucOuiType);
+ 
+diff --git a/gen4m/mgmt/stats.c b/gen4m/mgmt/stats.c
+index 116d56f..4615905 100644
+--- a/gen4m/mgmt/stats.c
++++ b/gen4m/mgmt/stats.c
+@@ -357,90 +357,20 @@ void statsParseUDPInfo(void *pvPacket, uint8_t *pucEthBody,
+ 	/* the number of DHCP packets is seldom so we print log here */
+ 	uint8_t *pucUdp = &pucEthBody[20];
+ 	uint8_t *pucBootp = &pucUdp[UDP_HDR_LEN];
+-	struct BOOTP_PROTOCOL *prBootp = NULL;
++
+ 	uint16_t u2UdpDstPort;
+ 	uint16_t u2UdpSrcPort;
+-	uint32_t u4TransID;
+-	uint32_t u4DhcpMagicCode;
+-	char buf[50] = {0};
+ 
+-	prBootp = (struct BOOTP_PROTOCOL *) &pucUdp[UDP_HDR_LEN];
++
++
++
+ 	u2UdpDstPort = (pucUdp[2] << 8) | pucUdp[3];
+ 	u2UdpSrcPort = (pucUdp[0] << 8) | pucUdp[1];
+ 	if (u2UdpDstPort == UDP_PORT_DHCPS || u2UdpDstPort == UDP_PORT_DHCPC) {
+-		WLAN_GET_FIELD_BE32(&prBootp->u4TransId, &u4TransID);
+-		switch (eventType) {
+-		case EVENT_RX:
++		/* No trusted payload bound here. Keep classification only. */
++		if (eventType == EVENT_RX) {
+ 			GLUE_SET_INDEPENDENT_PKT(pvPacket, TRUE);
+ 			GLUE_SET_PKT_FLAG(pvPacket, ENUM_PKT_DHCP);
+-			WLAN_GET_FIELD_BE32(&prBootp->aucOptions[0],
+-					    &u4DhcpMagicCode);
+-			if (u4DhcpMagicCode == DHCP_MAGIC_NUMBER) {
+-				uint32_t u4Opt;
+-
+-				WLAN_GET_FIELD_BE32(&prBootp->aucOptions[4],
+-						    &u4Opt);
+-				switch (u4Opt & 0xffffff00) {
+-				case 0x35010100:
+-					kalSnprintf(buf, 49, "DISCOVER");
+-					break;
+-				case 0x35010200:
+-					kalSnprintf(buf, 49, "OFFER");
+-					break;
+-				case 0x35010300:
+-					kalSnprintf(buf, 49, "REQUEST");
+-					break;
+-				case 0x35010500:
+-					kalSnprintf(buf, 49, "ACK");
+-					break;
+-				case 0x35010600:
+-					kalSnprintf(buf, 49, "NAK");
+-					break;
+-				}
+-			}
+-			DBGLOG_LIMITED(RX, INFO,
+-				"<RX> DHCP: Recv %s IPID 0x%02x, MsgType 0x%x, TransID 0x%04x\n",
+-				buf, u2IpId, prBootp->aucOptions[6],
+-				u4TransID);
+-			break;
+-		case EVENT_TX:
+-		{
+-			uint32_t u4Xid = 0;
+-			uint32_t u4Opt = 0;
+-
+-			WLAN_GET_FIELD_BE32(&prBootp->aucOptions[0],
+-					    &u4DhcpMagicCode);
+-			if (u4DhcpMagicCode == DHCP_MAGIC_NUMBER) {
+-				WLAN_GET_FIELD_BE32(&prBootp->u4TransId,
+-						    &u4Xid);
+-				WLAN_GET_FIELD_BE32(&prBootp->aucOptions[4],
+-						    &u4Opt);
+-
+-				switch (u4Opt & 0xffffff00) {
+-				case 0x35010100:
+-					kalSnprintf(buf, 49, "client DISCOVER");
+-					break;
+-				case 0x35010200:
+-					kalSnprintf(buf, 49, "server OFFER");
+-					break;
+-				case 0x35010300:
+-					kalSnprintf(buf, 49, "client REQUEST");
+-					break;
+-				case 0x35010500:
+-					kalSnprintf(buf, 49, "server ACK");
+-					break;
+-				case 0x35010600:
+-					kalSnprintf(buf, 49, "server NAK");
+-					break;
+-				}
+-			}
+-
+-			DBGLOG_LIMITED(TX, INFO,
+-				"<TP> DHCP %s, XID[0x%08x] OPT[0x%08x] TYPE[%u], SeqNo: %d\n",
+-				buf, u4Xid, u4Opt, prBootp->aucOptions[6],
+-				GLUE_GET_PKT_SEQ_NO(pvPacket));
+-		}
+-			break;
+ 		}
+ 	} else if (u2UdpSrcPort == UDP_PORT_DNS ||
+ 			u2UdpDstPort == UDP_PORT_DNS) {
+diff --git a/gen4m/nic/nic_rx.c b/gen4m/nic/nic_rx.c
+index 2220e91..8e10be5 100644
+--- a/gen4m/nic/nic_rx.c
++++ b/gen4m/nic/nic_rx.c
+@@ -2267,6 +2267,11 @@ void nicRxProcessRxReport(struct ADAPTER *prAdapter,
+ 	prRxRpt = (struct HW_MAC_RX_REPORT *)prSwRfb->pucRecvBuff;
+ 	u2RxByteCntHw = RX_RPT_GET_RX_BYTE_COUNT(prRxRpt);
+ 	u2RxByteCntSw = RX_RPT_HDR_LEN + RX_RPT_USER_INFO_LEN;
++	/* Validate the RXV header before inspecting any block fields. */
++	if (!RX_RPT_GET_RXV_BLK_EXIST(prRxRpt) ||
++	    u2RxByteCntHw < sizeof(*prRxRpt) + sizeof(prRxRpt->rRxvBlk[0]) ||
++	    u2RxByteCntHw > prSwRfb->u2RxByteCount)
++		return;
+ 	u2PRXVCnt = RX_RPT_GET_RXV_PRXV_BYTE_COUNT(prRxRpt);
+ 	u4RxvOfst = (RX_RPT_HDR_LEN + RX_RPT_USER_INFO_LEN
+ 		+ RX_RPT_BLK_HDR_LEN) << 2;
+diff --git a/gen4m/os/linux/gl_wext.c b/gen4m/os/linux/gl_wext.c
+index 19a5bfd..b747543 100755
+--- a/gen4m/os/linux/gl_wext.c
++++ b/gen4m/os/linux/gl_wext.c
+@@ -1915,6 +1915,19 @@ wext_get_scan(struct net_device *prNetDev,
+ 	/* Copy required data from pList to pcExtra */
+ 	prBss = &prList->arBssid[0];	/* set to the first entry */
+ 	for (i = 0; i < prList->u4NumberOfItems; ++i) {
++		size_t offset = (uint8_t *)prBss - (uint8_t *)prList;
++		size_t end = min_t(size_t, u4AllocBufLen, u4BufLen);
++		size_t fixed = offsetof(struct PARAM_BSSID_EX, aucIEs);
++		uint8_t *ies;
++
++		if (offset > end || end - offset < fixed ||
++		    prBss->u4Length < fixed || prBss->u4Length > end - offset ||
++		    prBss->u4IELength < sizeof(struct PARAM_FIXED_IEs) ||
++		    prBss->u4IELength > prBss->u4Length - fixed) {
++			ret = -EINVAL;
++			goto error;
++		}
++		ies = (uint8_t *)prBss + fixed + sizeof(struct PARAM_FIXED_IEs);
+ 		/* BSSID */
+ 		iwEvent.cmd = SIOCGIWAP;
+ 		iwEvent.len = IW_EV_ADDR_LEN;
+@@ -2067,8 +2080,7 @@ wext_get_scan(struct net_device *prNetDev,
+ 		pcCur += iwEvent.len;
+ #endif /* WIRELESS_EXT >= 15 */
+ 
+-		if (wextSrchDesiredWPAIE(&prBss->aucIEs[sizeof(
+-		    struct PARAM_FIXED_IEs)],
++		if (wextSrchDesiredWPAIE(ies,
+ 		    prBss->u4IELength - sizeof(struct PARAM_FIXED_IEs), 0xDD,
+ 		    (uint8_t **) &prDesiredIE)) {
+ 			iwEvent.cmd = IWEVGENIE;
+@@ -2091,8 +2103,7 @@ wext_get_scan(struct net_device *prNetDev,
+ 			pcCur += iwEvent.len;
+ 		}
+ #if CFG_SUPPORT_WPS		/* search WPS IE (0xDD, 221, OUI: 0x0050f204) */
+-		if (wextSrchDesiredWPSIE(&prBss->aucIEs[sizeof(
+-		    struct PARAM_FIXED_IEs)],
++		if (wextSrchDesiredWPSIE(ies,
+ 		    prBss->u4IELength - sizeof(struct PARAM_FIXED_IEs), 0xDD,
+ 		    (uint8_t **) &prDesiredIE)) {
+ 			iwEvent.cmd = IWEVGENIE;
+@@ -2118,8 +2129,7 @@ wext_get_scan(struct net_device *prNetDev,
+ 
+ 		/* Search RSN IE (0x30, 48). pBss->IEs starts from timestamp. */
+ 		/* pBss->IEs starts from timestamp */
+-		if (wextSrchDesiredWPAIE(&prBss->aucIEs[sizeof(
+-		    struct PARAM_FIXED_IEs)],
++		if (wextSrchDesiredWPAIE(ies,
+ 		    prBss->u4IELength - sizeof(struct PARAM_FIXED_IEs), 0x30,
+ 		    (uint8_t **) &prDesiredIE)) {
+ 
+@@ -2143,8 +2153,7 @@ wext_get_scan(struct net_device *prNetDev,
+ 			pcCur += iwEvent.len;
+ 		}
+ #if CFG_SUPPORT_WAPI		/* Android+ */
+-		if (wextSrchDesiredWAPIIE(&prBss->aucIEs[
+-		    sizeof(struct PARAM_FIXED_IEs)],
++		if (wextSrchDesiredWAPIIE(ies,
+ 		    prBss->u4IELength - sizeof(struct PARAM_FIXED_IEs),
+ 		    (uint8_t **) &prDesiredIE)) {
+ 
+diff --git a/gen4m/os/linux/include/gl_typedef.h b/gen4m/os/linux/include/gl_typedef.h
+index ebc4e65..33302e2 100644
+--- a/gen4m/os/linux/include/gl_typedef.h
++++ b/gen4m/os/linux/include/gl_typedef.h
+@@ -209,7 +209,7 @@ typedef void(*remove_card) (void);
+ #ifndef ENTRY_OF
+ #define ENTRY_OF(_addrOfField, _type, _field) \
+ 	((_type *)((int8_t *)(_addrOfField) - \
+-	(int8_t *)OFFSET_OF(_type, _field)))
++	OFFSET_OF(_type, _field)))
+ #endif /* ENTRY_OF */
+ 
+ /* This macro align the input value to the DW boundary.
+diff --git a/wmt/common_main/linux/stp_uart.c b/wmt/common_main/linux/stp_uart.c
+index 94b0bfb..e85b656 100644
+--- a/wmt/common_main/linux/stp_uart.c
++++ b/wmt/common_main/linux/stp_uart.c
+@@ -362,7 +362,7 @@ static VOID stp_uart_tty_receive(
+ /* write_lock(&g_stp_uart_rx_handling_lock); */
+ 	if (count > 2000) {
+ 		/*this is abnormal */
+-		UART_PR_ERR("abnormal: buffer count = %d\n", count);
++		UART_PR_ERR("abnormal: buffer count = %zu\n", count);
+ 	}
+ 	/*How much empty seat? */
+ 	if (fifo_avail_len > 0) {
