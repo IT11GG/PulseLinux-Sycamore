@@ -1,0 +1,271 @@
+{
+  "mblocks": {
+    "mblock-1-aee_debug_kinfo": [
+      "compatible",
+      "name",
+      "no-map",
+      "phandle",
+      "reg"
+    ],
+    "mblock-10-atf-log-reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-11-framebuffer": [
+      "compatible",
+      "name",
+      "reg"
+    ],
+    "mblock-12-me_cmdq_reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-13-gz": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-14-platform_mtksmmu_protpgd": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-15-unmap2": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-16-gz-log": [
+      "compatible",
+      "name",
+      "reg"
+    ],
+    "mblock-17-SSPM-reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-18-MCUPM-reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-19-tee-secmem": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-2-pstore": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-20-tee-reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-21-security_tee_log": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-22-security_tee_ree": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-23-crypto_hw": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-24-platform-debug_dfdmcu_dump": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-25-me_GPUEB_SHARED": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-26-SCP-reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-27-reserve-memory-scp_share": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-28-me_vcp_reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-29-sspm_ap-shared": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-3-minirdump": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-30-consys_emi_reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-31-shared-dma-pool_wifi-reserve-memory_dma": [
+      "compatible",
+      "name",
+      "no-map",
+      "phandle",
+      "reg"
+    ],
+    "mblock-4-BL31-reserved": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-5-aee_lk": [
+      "compatible",
+      "name",
+      "reg"
+    ],
+    "mblock-6-dramc-rk0": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-7-dramc-rk1": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-8-emi_mbist_buf": [
+      "compatible",
+      "name",
+      "no-map",
+      "reg"
+    ],
+    "mblock-9-log_store": [
+      "compatible",
+      "name",
+      "reg"
+    ]
+  },
+  "block_indices": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71
+  ],
+  "checks": {
+    "/sys/firmware/fdt": "unavailable",
+    "/proc/device-tree/memory/reg": "unavailable",
+    "/sys/firmware/devicetree/base/memory/mblock_info": "unavailable",
+    "/proc/device-tree/chosen/linux,initrd-start": "unavailable",
+    "/proc/device-tree/chosen/linux,initrd-end": "unavailable",
+    "/proc/iomem": "unavailable",
+    "/sys/devices/system/memory/block_size_bytes": "unavailable",
+    "/sys/class/block/sdc61/size": "unavailable",
+    "/sys/class/block/sdc61/start": "unavailable",
+    "/vendor/firmware/himax_boe_fw.bin": "unavailable",
+    "/proc/device-tree/reserved-memory/mblock-20-tee-reserved/reg": "unavailable"
+  },
+  "meminfo": [
+    "MemTotal:        7995020 kB",
+    "CmaTotal:         475136 kB"
+  ]
+}

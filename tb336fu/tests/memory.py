@@ -57,6 +57,37 @@ class Memory(unittest.TestCase):
         for d in stock['dynamic'].values(): dynamic(d)
         d=next(iter(stock['dynamic'].values()))
         self.assertRaises(ValueError,dynamic,dict(d,window=[0,4096]))
+
+def layout(model,images):
+    check(validate(model),'no verified RAM')
+    windows=[span(*b) for b in model['usable']]
+    occupied=[]
+    check(set(images)=={'kernel','initramfs','dtb'},'incomplete payload')
+    for name,record in images.items():
+        check(len(record)==2,'use [base, reserved size] in bytes')
+        a,b=span(*record,align=2097152 if name=='kernel' else 4096,bits=48)
+        check(any(lo<=a and b<=hi for lo,hi in windows),'outside approved interval')
+        occupied.append((a,b))
+    disjoint(occupied)
+    return True
+
+class Runtime(unittest.TestCase):
+    def test_inventory(self):
+        r=json.loads((root/'runtime.json').read_text())
+        self.assertEqual(r['block_indices'],list(range(8,72)))
+        self.assertEqual(sorted(int(n.split('-')[1]) for n in r['mblocks']),list(range(1,32)))
+        self.assertTrue(all('reg' in fields for fields in r['mblocks'].values()))
+        self.assertFalse(actual['runtime_map_verified'])
+        self.assertRaises(ValueError,layout,actual,{})
+    def test_synthetic_only(self):
+        m=dict(verified_banks=[[0,2**25]],unknown=[],runtime_map_verified=True,
+               usable=[[0,2**24]],reserved=[[2**24,2**24]])
+        images=dict(kernel=[0,2**21],initramfs=[2**21,4096],dtb=[2**22,4096])
+        self.assertTrue(layout(m,images))
+        for k,v in [('kernel',[4096,4096]),('dtb',[2**21,4096]),('initramfs',[2**24,4096])]:
+            self.assertRaises(ValueError,layout,m,dict(images,**{k:v}))
+        self.assertRaises(ValueError,layout,dict(m,unknown=['TEE']),images)
+
 if __name__=='__main__':
     if len(sys.argv)>1:
         print('usable declared:',validate(json.loads(Path(sys.argv[1]).read_text())))

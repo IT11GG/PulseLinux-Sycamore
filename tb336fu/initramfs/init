@@ -22,6 +22,11 @@ echo PULSE_MOUNTS
 cat /proc/mounts
 echo PULSE_LOG
 dmesg | tail -n 30
+# Diagnostic shell is for the tested emulator only.
+if ! tr '\000' '\n' </sys/firmware/devicetree/base/compatible | grep -qx 'linux,dummy-virt'; then
+    echo 'STOP: board thermal monitoring and shutdown not qualified'
+    while :; do sleep 60; done
+fi
 echo PULSE_SHELL_READY
 while :; do
     setsid -c /bin/sh -i
