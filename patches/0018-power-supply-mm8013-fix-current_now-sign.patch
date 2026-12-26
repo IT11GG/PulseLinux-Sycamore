@@ -1,0 +1,40 @@
+From 17ff9d563c78dbdbce64990e4b816323e9f94787 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 25 Dec 2026 12:45:31 -0500
+Subject: [PATCH 018/307] power: supply: mm8013: fix current_now sign
+
+The MM8013 driver has the wrong current_now convention instead of using
+negative values while discharging and positive values while charging
+(per Documentation/ABI/testing/sysfs-class-power)
+
+This was likely carried over from the Qualcomm downstream Android
+driver it was adapted from.
+
+The MM8013's AverageCurrent register 0x14 already uses the right sign
+convention, so drop the negation in the driver when reporting
+POWER_SUPPLY_PROP_CURRENT_NOW.
+
+Tested on Moto Pad 2026 where 0x14 read -179 mA while discharging.
+
+Fixes: c75f4bf6800b ("power: supply: Introduce MM8013 fuel gauge driver")
+Signed-off-by: Haipeng Lin <jimmie.lin@gmail.com>
+---
+ drivers/power/supply/mm8013.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/mm8013.c b/drivers/power/supply/mm8013.c
+index a8d4416e857f..0358f5c25df2 100644
+--- a/drivers/power/supply/mm8013.c
++++ b/drivers/power/supply/mm8013.c
+@@ -135,7 +135,7 @@ static int mm8013_get_property(struct power_supply *psy,
+ 		if (ret < 0)
+ 			return ret;
+ 
+-		val->intval = -1000 * (s16)regval;
++		val->intval = 1000 * (s16)regval;
+ 		break;
+ 	case POWER_SUPPLY_PROP_CYCLE_COUNT:
+ 		ret = regmap_read(chip->regmap, REG_CYCLE_COUNT, &regval);
+-- 
+2.56.1
+

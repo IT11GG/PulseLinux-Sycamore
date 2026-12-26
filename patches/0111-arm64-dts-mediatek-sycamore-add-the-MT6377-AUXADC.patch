@@ -1,0 +1,28 @@
+From 81d4152b335c837a0a7fcd39580daca8f97be9cf Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Wed, 16 Dec 2026 23:34:57 -0500
+Subject: [PATCH 111/307] arm64: dts: mediatek: sycamore: add the MT6377 AUXADC
+
+---
+ arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts b/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
+index ac87e6f0c657..10f2ae199b8b 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
+@@ -156,6 +156,11 @@ pmic@4 {
+ 		#address-cells = <1>;
+ 		#size-cells = <0>;
+ 
++		pmic_adc: adc {
++			compatible = "mediatek,mt6377-auxadc";
++			#io-channel-cells = <1>;
++		};
++
+ 		/*
+ 		 * Only outputs with a consumer are described: outputs described
+ 		 * without one would be switched off once the driver can do so.
+-- 
+2.56.1
+

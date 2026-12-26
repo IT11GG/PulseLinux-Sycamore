@@ -1,0 +1,50 @@
+From 6f481ddb63de1092ddad32ff8cd8046c4f3b5448 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Sat, 19 Dec 2026 15:37:03 -0500
+Subject: [PATCH 08/11] gen4m: flush the PMKSA cache when the interface stops;
+ stale entries broke WPA3-SAE reconnects
+
+cfg80211 refuses NL80211_CMD_DEL_PMKSA while the interface is down, and
+NetworkManager takes wlan0 down to change its MAC address on every
+reconnect, so the supplicant's PMKSA removal never reached the driver.
+The next SAE join found the stale entry, used open authentication with
+the cached PMKID, and the 4-way handshake failed in the supplicant ("No
+PMK set for PTK derivation") on every retry. Flushing in ndo_stop makes
+each join after a down/up run a full SAE exchange.
+---
+ gen4m/os/linux/gl_init.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/gen4m/os/linux/gl_init.c b/gen4m/os/linux/gl_init.c
+index 4f4c1af..f0ebde2 100644
+--- a/gen4m/os/linux/gl_init.c
++++ b/gen4m/os/linux/gl_init.c
+@@ -3008,6 +3008,25 @@ static int wlanStop(struct net_device *prDev)
+ 				DBGLOG(REQ, ERROR,
+ 				"wlanoidAbortScan fail 0x%x\n", rStatus);
+ 		}
++
++		/*
++		 * Forget the PMKSA entries the supplicant handed down.
++		 * cfg80211 refuses NL80211_CMD_DEL_PMKSA while the interface
++		 * is down (-ENETDOWN), so when the supplicant drops an entry
++		 * across a down/up (NetworkManager takes the interface down
++		 * to change its MAC address on every reconnect), the
++		 * driver's copy outlives it. A WPA3-SAE join then finds that
++		 * stale entry, skips SAE for open authentication with the
++		 * cached PMKID, and the 4-way handshake fails in the
++		 * supplicant ("No PMK set for PTK derivation") on every
++		 * retry. Without an entry the join runs a full SAE exchange.
++		 */
++		rStatus = kalIoctlByBssIdx(prGlueInfo, wlanoidFlushPmkid,
++					   NULL, 0, &u4SetInfoLen,
++					   wlanGetBssIdx(prDev));
++		if (rStatus != WLAN_STATUS_SUCCESS)
++			DBGLOG(REQ, ERROR,
++			       "wlanoidFlushPmkid fail 0x%x\n", rStatus);
+ 	}
+ 
+ 	netif_tx_stop_all_queues(prDev);
+-- 
+2.56.1
+

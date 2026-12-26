@@ -1,0 +1,60 @@
+From 41fbe45372bd7d51c4b49b8d711540b588f8afee Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Wed, 16 Dec 2026 23:34:57 -0500
+Subject: [PATCH 222/307] pmdomain: mediatek: add a cap to power-cycle a domain
+ at probe
+
+Some domains hold hardware state that the bootloader set up and that
+only a power cycle returns to its reset value. With
+MTK_SCPD_CYCLE_AT_INIT the driver powers such a domain off and on again
+right after its initial power-on, before any consumer uses it, so that
+consumers always start from the same state as after a suspend.
+---
+ drivers/pmdomain/mediatek/mtk-pm-domains.c | 18 ++++++++++++++++++
+ drivers/pmdomain/mediatek/mtk-pm-domains.h |  1 +
+ 2 files changed, 19 insertions(+)
+
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+index 5aa7720e2077..5c7e72463771 100644
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+@@ -1465,6 +1465,24 @@ static int scpsys_probe(struct platform_device *pdev)
+ 				pd->genpd.name, ret);
+ 			goto err_cleanup_domains;
+ 		}
++
++		/*
++		 * Some domains hold hardware state that the bootloader set up
++		 * and that only a power cycle returns to its reset value. Cycle
++		 * such a domain once now, before any consumer uses it, so that
++		 * consumers always start from the same state as after a
++		 * suspend/resume cycle.
++		 */
++		if (MTK_SCPD_CAPS(pd, MTK_SCPD_CYCLE_AT_INIT)) {
++			ret = pd->genpd.power_off(&pd->genpd);
++			if (!ret)
++				ret = pd->genpd.power_on(&pd->genpd);
++			if (ret < 0) {
++				dev_err(dev, "%s: failed to cycle domain: %d\n",
++					pd->genpd.name, ret);
++				goto err_cleanup_domains;
++			}
++		}
+ 	}
+ 
+ 	ret = of_genpd_add_provider_onecell(np, &scpsys->pd_data);
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.h b/drivers/pmdomain/mediatek/mtk-pm-domains.h
+index 3f349e25f02f..3b317041cb02 100644
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.h
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.h
+@@ -19,6 +19,7 @@
+ #define MTK_SCPD_INFRA_PWR_CTL		BIT(12)
+ #define MTK_SCPD_SIMPLE_PWRSEQ		BIT(13)
+ #define MTK_SCPD_MODEM_SECURE_PWRSEQ	BIT(14)
++#define MTK_SCPD_CYCLE_AT_INIT		BIT(15)
+ #define MTK_SCPD_CAPS(_scpd, _x)	((_scpd)->data ?		\
+ 					 (_scpd)->data->caps & (_x) :	\
+ 					 (_scpd)->hwv_data->caps & (_x))
+-- 
+2.56.1
+

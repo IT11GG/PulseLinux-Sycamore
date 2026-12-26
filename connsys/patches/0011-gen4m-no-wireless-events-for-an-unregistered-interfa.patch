@@ -1,0 +1,43 @@
+From e133b1ca6cb0f06500b2764e03ba3947278403c9 Mon Sep 17 00:00:00 2001
+From: Matt Cabrices <961821+Mattcabrices@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 12:40:10 -0500
+Subject: [PATCH 11/11] gen4m: no wireless events for an unregistered interface
+
+The driver sends wireless extension events while the interface is still
+being set up. Its index is 0 at that point, and systemd-resolved aborts
+on a link message with index 0. Skip events until the interface is
+registered.
+
+[The check sits just before wireless_send_event(), so the scan completion
+in the SIOCGIWSCAN case still runs for an unregistered interface.]
+
+Assisted-by: Claude
+Co-developed-by: Haipeng Lin <jimmie.lin@gmail.com>
+---
+ gen4m/os/linux/gl_wext.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/gen4m/os/linux/gl_wext.c b/gen4m/os/linux/gl_wext.c
+index 931f4d7..19a5bfd 100755
+--- a/gen4m/os/linux/gl_wext.c
++++ b/gen4m/os/linux/gl_wext.c
+@@ -4835,6 +4835,16 @@ wext_indicate_wext_event(struct GLUE_INFO *prGlueInfo,
+ 		goto skip_indicate_event;
+ 	}
+ 
++	/*
++	 * The driver raises events while the interface is still being set up.
++	 * Before registration the interface has no index yet, so the event
++	 * would reach user space as a link message with index 0, and
++	 * systemd-resolved aborts on that. Checked only here, so that the
++	 * bookkeeping above (the scan completion) still runs.
++	 */
++	if (prDevHandler->reg_state != NETREG_REGISTERED)
++		goto skip_indicate_event;
++
+ 	/* Send event to user space */
+ 	wireless_send_event(prDevHandler, u4Cmd, &wrqu,
+ 			    pucExtraInfo);
+-- 
+2.56.1
+

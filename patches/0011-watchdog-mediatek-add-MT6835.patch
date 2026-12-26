@@ -1,0 +1,35 @@
+From 2941246298be4f827a93dba2d96ef07ffce0c109 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Thu, 17 Dec 2026 00:35:00 -0500
+Subject: [PATCH 011/307] watchdog: mediatek: add MT6835
+
+Add the compatible entry for the MediaTek MT6835 TOPRGU watchdog.
+
+MT6835 watchdog registers match MT6589 but the TOPRGU reset layout is
+not known from the downstream GPL release, so no match data is provided
+and no reset controller is registered.
+
+The driver is needed to stop the Motorola Moto Pad (2026) from
+resetting after boot as the bootloader on this device leaves the
+watchdog running with a 31 s timeout.
+
+Signed-off-by: Haipeng Lin <jimmie.lin@gmail.com>
+---
+ drivers/watchdog/mtk_wdt.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index f8602d61a084..28dd2a502704 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -597,6 +597,7 @@ static const struct of_device_id mtk_wdt_dt_ids[] = {
+ 	{ .compatible = "mediatek,mt6589-wdt", .data = &mt6589_data },
+ 	{ .compatible = "mediatek,mt6735-wdt", .data = &mt6735_data },
+ 	{ .compatible = "mediatek,mt6795-wdt", .data = &mt6795_data },
++	{ .compatible = "mediatek,mt6835-wdt" },
+ 	{ .compatible = "mediatek,mt7986-wdt", .data = &mt7986_data },
+ 	{ .compatible = "mediatek,mt7988-wdt", .data = &mt7988_data },
+ 	{ .compatible = "mediatek,mt8167-wdt", .data = &mt8167_data },
+-- 
+2.56.1
+

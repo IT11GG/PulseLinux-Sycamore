@@ -1,0 +1,42 @@
+From 7ef658f3b0c440f96fdabe1605d8dfc44f754a6f Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 16:56:29 -0500
+Subject: [PATCH 020/307] fixup! arm64: dts: mediatek: add Motorola Moto Pad
+ 2026 (sycamore)
+
+Review (v1): "Does this device have only one variant with 8 GiB?"
+
+Leave the memory size to the bootloader, as mt8186-corsola and
+mt8188-geralt do. The device's LK sets /memory "reg" from the DRAM it
+detected and never reads the value in the DTB: in lk.bin, the
+memory setup computes start and size from its own mblock table and
+writes the 16-byte "reg" with fdt_setprop (call at 0x179bc). The stock
+DT agrees: the vendor source has a 1 GiB placeholder
+(reg = <0 0x40000000 0 0x40000000>), the live DT has 8 GiB.
+So one DTB covers RAM variants (a 4 GiB variant is sold).
+
+For v2, reword the commit message: drop "with 8 GiB of RAM", and say the
+bootloader fills in the memory size.
+---
+ arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts b/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
+index 1856789602ef..2f4eaa5c5275 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
+@@ -14,9 +14,9 @@ / {
+ 	compatible = "lenovo,sycamore", "mediatek,mt6835";
+ 	chassis-type = "tablet";
+ 
+-	/* 8 GiB. This node is updated by the bootloader at boot. */
+ 	memory@40000000 {
+ 		device_type = "memory";
+-		reg = <0 0x40000000 2 0>;
++		/* The size is filled in by the bootloader. */
++		reg = <0 0x40000000 0 0>;
+ 	};
+ };
+-- 
+2.56.1
+

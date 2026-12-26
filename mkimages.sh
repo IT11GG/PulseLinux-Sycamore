@@ -77,6 +77,11 @@ VENDOR_CMDLINE+=" pd_ignore_unused"
 # keeping ModemManager off the console port.
 VENDOR_CMDLINE+=" g_multi.removable=1 g_multi.idVendor=0x0525 g_multi.idProduct=0xa4a7"
 VENDOR_CMDLINE+=" sysctl.kernel.panic_on_rcu_stall=1 mtk_lk_fb_nomap xthold=$HOLD"
+# Keep the watchdog running through restarts, kexec included: the watchdog
+# core otherwise stops it on SYS_RESTART (== SYS_DOWN). A kernel started by
+# kexec then has LK's 31 s TOPRGU timeout behind it until its own mtk_wdt
+# takes over, so a hang there bites back into the kernel flashed in slot A.
+VENDOR_CMDLINE+=" watchdog.stop_on_reboot=0"
 [ -n "$XTROOT" ] && VENDOR_CMDLINE+=" xtroot=$XTROOT"
 # Extra kernel arguments for one-off experiments (e.g. initcall_blacklist=...).
 [ -n "${XTEXTRA:-}" ] && VENDOR_CMDLINE+=" $XTEXTRA"

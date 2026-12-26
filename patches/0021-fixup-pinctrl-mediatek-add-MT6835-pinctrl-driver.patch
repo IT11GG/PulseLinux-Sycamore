@@ -1,0 +1,36 @@
+From 110910a6e98d5993702d3ecc0a88ad7eece4117d Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 18 Dec 2026 16:56:37 -0500
+Subject: [PATCH 021/307] fixup! pinctrl: mediatek: add MT6835 pinctrl driver
+
+Review (v1): "Perhaps use module_platform_driver like mt8163?"
+
+Register with module_platform_driver(), as pinctrl-mt6735 does. The
+driver is already tristate and the paris core exports what it needs.
+Built in, it now probes at device_initcall instead of arch_initcall;
+consumers wait for it through fw_devlink.
+---
+ drivers/pinctrl/mediatek/pinctrl-mt6835.c | 7 +------
+ 1 file changed, 1 insertion(+), 6 deletions(-)
+
+diff --git a/drivers/pinctrl/mediatek/pinctrl-mt6835.c b/drivers/pinctrl/mediatek/pinctrl-mt6835.c
+index c40c05abd928..6e1bcb218ef4 100644
+--- a/drivers/pinctrl/mediatek/pinctrl-mt6835.c
++++ b/drivers/pinctrl/mediatek/pinctrl-mt6835.c
+@@ -932,12 +932,7 @@ static struct platform_driver mt6835_pinctrl_driver = {
+ 	},
+ 	.probe = mtk_paris_pinctrl_probe,
+ };
+-
+-static int __init mt6835_pinctrl_init(void)
+-{
+-	return platform_driver_register(&mt6835_pinctrl_driver);
+-}
+-arch_initcall(mt6835_pinctrl_init);
++module_platform_driver(mt6835_pinctrl_driver);
+ 
+ MODULE_DESCRIPTION("MediaTek MT6835 Pinctrl Driver");
+ MODULE_LICENSE("GPL");
+-- 
+2.56.1
+

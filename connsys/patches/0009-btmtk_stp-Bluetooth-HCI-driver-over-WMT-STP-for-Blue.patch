@@ -1,0 +1,538 @@
+From 5925da411304e85e843376d0725d9ca636242abf Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Mon, 21 Dec 2026 21:44:30 -0500
+Subject: [PATCH 09/11] btmtk_stp: Bluetooth HCI driver over WMT/STP, for BlueZ
+
+The Bluetooth firmware speaks H:4 HCI on an STP channel. Android's driver
+hands that to user space as /dev/stpbt; this one registers an hci_dev with
+the kernel's Bluetooth subsystem, so that BlueZ sees a normal hci0.
+
+It sets the factory address given in the bdaddr parameter (the firmware has
+none), and corrects three claims in the firmware's answers: Synchronization
+Train support, whose missing command ended the core's initialisation, and
+the codec v2 and codec capabilities commands, which fail.
+---
+ bt/Kbuild      |   9 +
+ bt/btmtk_stp.c | 471 +++++++++++++++++++++++++++++++++++++++++++++++++
+ build.sh       |   6 +-
+ 3 files changed, 484 insertions(+), 2 deletions(-)
+ create mode 100644 bt/Kbuild
+ create mode 100644 bt/btmtk_stp.c
+
+diff --git a/bt/Kbuild b/bt/Kbuild
+new file mode 100644
+index 0000000..625d57d
+--- /dev/null
++++ b/bt/Kbuild
+@@ -0,0 +1,9 @@
++# btmtk_stp: Bluetooth HCI driver on top of wmt_drv's STP transport.
++STUBS := $(src)/../stubs/include
++ccflags-y += -include $(STUBS)/connsys_compat.h -I$(STUBS)
++ccflags-y += -I$(src)/../wmt/common_main/include
++ccflags-y += -I$(src)/../wmt/common_main/linux/include
++ccflags-y += -DWMT_IDC_SUPPORT=0
++ccflags-y += -D MTK_WCN_WMT_STP_EXP_SYMBOL_ABSTRACT
++ccflags-y += -Wno-strict-prototypes
++obj-m += btmtk_stp.o
+diff --git a/bt/btmtk_stp.c b/bt/btmtk_stp.c
+new file mode 100644
+index 0000000..3077252
+--- /dev/null
++++ b/bt/btmtk_stp.c
+@@ -0,0 +1,471 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Bluetooth HCI driver for MediaTek integrated CONNSYS (MT6835) on top of
++ * the vendor WMT/STP core (wmt_drv).
++ *
++ * The Bluetooth firmware speaks standard H:4 HCI, carried as one of the
++ * channels of the serial transport protocol (STP) that all radios of the
++ * CONNSYS share over BTIF. Android reaches it through a character device
++ * (/dev/stpbt) with the HCI stack in user space; this driver registers an
++ * hci_dev with the kernel's Bluetooth subsystem instead, so that BlueZ works
++ * as with any other controller.
++ *
++ * wmt_drv owns the power sequencing: turning the Bluetooth function on powers
++ * the CONNSYS when no other radio is in use and starts the firmware, which the
++ * bootloader has already placed in DRAM.
++ */
++#include <linux/delay.h>
++#include <linux/hex.h>
++#include <linux/if_ether.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/pm_wakeup.h>
++#include <linux/skbuff.h>
++#include <linux/slab.h>
++#include <linux/workqueue.h>
++
++#include <net/bluetooth/bluetooth.h>
++#include <net/bluetooth/hci_core.h>
++
++#include "wmt_exp.h"
++#include "stp_exp.h"
++
++/* Bluetooth SIG company identifier of MediaTek. */
++#define MTK_MANUFACTURER	70
++/* Vendor command: set the public address until the function is turned off. */
++#define MTK_HCI_SET_BDADDR	0xfc1a
++
++/* STP takes a frame or nothing; its window reopens when the chip has acked. */
++#define TX_RETRY_US		2000
++#define TX_RETRIES		500
++
++#define RX_CHUNK		2048
++
++/* Bits of btmtk_stp.flags */
++#define BTMTK_STP_RUNNING	0
++#define BTMTK_STP_CHIP_RESET	1
++
++struct btmtk_stp {
++	struct hci_dev *hdev;
++	struct workqueue_struct *wq;
++	struct work_struct rx_work;
++	struct work_struct tx_work;
++	struct sk_buff_head txq;
++	struct wakeup_source *ws;
++	unsigned long flags;
++	/* H:4 reassembly, only touched by rx_work */
++	struct sk_buff *rx_skb;
++	unsigned int rx_need;
++	bool rx_have_hdr;
++	u8 rx_buf[RX_CHUNK];
++};
++
++/* The STP and WMT callbacks carry no context pointer. */
++static struct btmtk_stp *btmtk_stp;
++
++static char *bdaddr;
++module_param(bdaddr, charp, 0444);
++MODULE_PARM_DESC(bdaddr, "Public device address, xx:xx:xx:xx:xx:xx (default: the chip's own)");
++
++static int btmtk_stp_hdr_len(u8 type)
++{
++	switch (type) {
++	case HCI_EVENT_PKT:
++		return HCI_EVENT_HDR_SIZE;
++	case HCI_ACLDATA_PKT:
++		return HCI_ACL_HDR_SIZE;
++	case HCI_SCODATA_PKT:
++		return HCI_SCO_HDR_SIZE;
++	case HCI_ISODATA_PKT:
++		return HCI_ISO_HDR_SIZE;
++	default:
++		return -EILSEQ;
++	}
++}
++
++static unsigned int btmtk_stp_payload_len(const struct sk_buff *skb)
++{
++	switch (hci_skb_pkt_type(skb)) {
++	case HCI_EVENT_PKT:
++		return hci_event_hdr(skb)->plen;
++	case HCI_ACLDATA_PKT:
++		return le16_to_cpu(hci_acl_hdr(skb)->dlen);
++	case HCI_SCODATA_PKT:
++		return hci_sco_hdr(skb)->dlen;
++	default:
++		return hci_iso_data_len(le16_to_cpu(hci_iso_hdr(skb)->dlen));
++	}
++}
++
++static void btmtk_stp_rx_reset(struct btmtk_stp *bt)
++{
++	kfree_skb(bt->rx_skb);
++	bt->rx_skb = NULL;
++	bt->rx_need = 0;
++	bt->rx_have_hdr = false;
++}
++
++/*
++ * The firmware claims features that it does not have. Correct its answers so
++ * that the core does not use them:
++ *
++ *  - Connectionless Peripheral Broadcast (central) and Synchronization Train:
++ *    Read Synchronization Train Parameters is an unknown command, which would
++ *    end the core's initialisation.
++ *  - Read Local Supported Codecs [v2]: fails, and is answered twice, with a
++ *    Command Complete and a Command Status event. The first version works.
++ *  - Read Local Supported Codec Capabilities: fails for every codec.
++ */
++static void btmtk_stp_fixup_event(struct sk_buff *skb)
++{
++	struct hci_ev_cmd_complete *ev;
++	void *rp;
++
++	if (hci_event_hdr(skb)->evt != HCI_EV_CMD_COMPLETE ||
++	    skb->len < HCI_EVENT_HDR_SIZE + sizeof(*ev))
++		return;
++	ev = (void *)(skb->data + HCI_EVENT_HDR_SIZE);
++	rp = ev + 1;
++
++	switch (le16_to_cpu(ev->opcode)) {
++	case HCI_OP_READ_LOCAL_COMMANDS: {
++		struct hci_rp_read_local_commands *cmds = rp;
++
++		if (skb_tail_pointer(skb) >= (u8 *)(cmds + 1) && !cmds->status)
++			cmds->commands[45] &= ~(0x04 | 0x08);
++		break;
++	}
++	case HCI_OP_READ_LOCAL_EXT_FEATURES: {
++		struct hci_rp_read_local_ext_features *feat = rp;
++
++		if (skb_tail_pointer(skb) >= (u8 *)(feat + 1) &&
++		    !feat->status && feat->page == 2)
++			feat->features[0] &= ~(LMP_CPB_CENTRAL | LMP_SYNC_TRAIN);
++		break;
++	}
++	}
++}
++
++/* STP delivers a byte stream; cut it into HCI packets. */
++static void btmtk_stp_rx_bytes(struct btmtk_stp *bt, const u8 *data,
++			       unsigned int len)
++{
++	struct hci_dev *hdev = bt->hdev;
++
++	while (len) {
++		unsigned int n;
++
++		if (!bt->rx_skb) {
++			int hlen = btmtk_stp_hdr_len(*data);
++
++			if (hlen < 0) {
++				bt_dev_err_ratelimited(hdev, "unknown packet type 0x%02x, %u bytes dropped",
++						       *data, len);
++				hdev->stat.err_rx++;
++				return;
++			}
++			bt->rx_skb = bt_skb_alloc(HCI_MAX_FRAME_SIZE, GFP_KERNEL);
++			if (!bt->rx_skb) {
++				hdev->stat.err_rx++;
++				return;
++			}
++			hci_skb_pkt_type(bt->rx_skb) = *data;
++			bt->rx_need = hlen;
++			bt->rx_have_hdr = false;
++			data++;
++			len--;
++			continue;
++		}
++
++		n = min(len, bt->rx_need);
++		skb_put_data(bt->rx_skb, data, n);
++		data += n;
++		len -= n;
++		bt->rx_need -= n;
++		if (bt->rx_need)
++			continue;
++
++		if (!bt->rx_have_hdr) {
++			bt->rx_have_hdr = true;
++			bt->rx_need = btmtk_stp_payload_len(bt->rx_skb);
++			if (bt->rx_need > skb_tailroom(bt->rx_skb)) {
++				bt_dev_err(hdev, "oversized packet (%u bytes), receive buffer dropped",
++					   bt->rx_need);
++				hdev->stat.err_rx++;
++				btmtk_stp_rx_reset(bt);
++				return;
++			}
++			if (bt->rx_need)
++				continue;
++		}
++
++		if (hci_skb_pkt_type(bt->rx_skb) == HCI_EVENT_PKT)
++			btmtk_stp_fixup_event(bt->rx_skb);
++		hdev->stat.byte_rx += bt->rx_skb->len;
++		hci_recv_frame(hdev, bt->rx_skb);
++		bt->rx_skb = NULL;
++	}
++}
++
++static void btmtk_stp_rx_work(struct work_struct *work)
++{
++	struct btmtk_stp *bt = container_of(work, struct btmtk_stp, rx_work);
++	int n;
++
++	while (test_bit(BTMTK_STP_RUNNING, &bt->flags) &&
++	       (n = mtk_wcn_stp_receive_data(bt->rx_buf, sizeof(bt->rx_buf),
++					     BT_TASK_INDX)) > 0)
++		btmtk_stp_rx_bytes(bt, bt->rx_buf, n);
++}
++
++static void btmtk_stp_tx_one(struct btmtk_stp *bt, struct sk_buff *skb)
++{
++	struct hci_dev *hdev = bt->hdev;
++	int retries, ret = 0;
++
++	for (retries = 0; retries < TX_RETRIES; retries++) {
++		if (!test_bit(BTMTK_STP_RUNNING, &bt->flags) ||
++		    test_bit(BTMTK_STP_CHIP_RESET, &bt->flags))
++			return;
++		ret = mtk_wcn_stp_send_data(skb->data, skb->len, BT_TASK_INDX);
++		if (ret)
++			break;
++		usleep_range(TX_RETRY_US, TX_RETRY_US * 2);
++	}
++
++	if (ret != skb->len) {
++		bt_dev_err_ratelimited(hdev, "sending %u bytes failed (%d)",
++				       skb->len, ret);
++		hdev->stat.err_tx++;
++		return;
++	}
++	hdev->stat.byte_tx += skb->len;
++}
++
++static void btmtk_stp_tx_work(struct work_struct *work)
++{
++	struct btmtk_stp *bt = container_of(work, struct btmtk_stp, tx_work);
++	struct sk_buff *skb;
++
++	while ((skb = skb_dequeue(&bt->txq))) {
++		btmtk_stp_tx_one(bt, skb);
++		kfree_skb(skb);
++	}
++}
++
++/* Called by STP when data for Bluetooth has been queued. */
++static VOID btmtk_stp_event_cb(VOID)
++{
++	struct btmtk_stp *bt = btmtk_stp;
++
++	/* Keep the system awake until the stack has seen the packet. */
++	__pm_wakeup_event(bt->ws, 100);
++	queue_work(bt->wq, &bt->rx_work);
++}
++
++/* Called by WMT around a reset of the whole CONNSYS (all radios). */
++static VOID btmtk_stp_reset_cb(ENUM_WMTDRV_TYPE_T src, ENUM_WMTDRV_TYPE_T dst,
++			       ENUM_WMTMSG_TYPE_T type, PVOID buf, UINT32 sz)
++{
++	struct btmtk_stp *bt = btmtk_stp;
++	ENUM_WMTRSTMSG_TYPE_T msg;
++
++	if (src != WMTDRV_TYPE_WMT || dst != WMTDRV_TYPE_BT ||
++	    type != WMTMSG_TYPE_RESET || sz != sizeof(msg))
++		return;
++
++	memcpy(&msg, buf, sizeof(msg));
++	switch (msg) {
++	case WMTRSTMSG_RESET_START:
++		bt_dev_warn(bt->hdev, "CONNSYS reset");
++		set_bit(BTMTK_STP_CHIP_RESET, &bt->flags);
++		break;
++	case WMTRSTMSG_RESET_END:
++		/* The firmware lost its state: have the core reopen the device. */
++		hci_reset_dev(bt->hdev);
++		break;
++	case WMTRSTMSG_RESET_END_FAIL:
++		bt_dev_err(bt->hdev, "CONNSYS reset failed");
++		break;
++	default:
++		break;
++	}
++}
++
++static int btmtk_stp_open(struct hci_dev *hdev)
++{
++	struct btmtk_stp *bt = hci_get_drvdata(hdev);
++
++	if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_BT) == MTK_WCN_BOOL_FALSE) {
++		bt_dev_err(hdev, "turning Bluetooth on failed");
++		return -EIO;
++	}
++	if (mtk_wcn_stp_is_ready() == MTK_WCN_BOOL_FALSE) {
++		bt_dev_err(hdev, "STP is not ready");
++		mtk_wcn_wmt_func_off(WMTDRV_TYPE_BT);
++		return -EIO;
++	}
++
++	clear_bit(BTMTK_STP_CHIP_RESET, &bt->flags);
++	set_bit(BTMTK_STP_RUNNING, &bt->flags);
++	/* Queue received data for us instead of calling a built-in HCI glue. */
++	mtk_wcn_stp_set_bluez(0);
++	mtk_wcn_stp_register_event_cb(BT_TASK_INDX, btmtk_stp_event_cb);
++	mtk_wcn_wmt_msgcb_reg(WMTDRV_TYPE_BT, btmtk_stp_reset_cb);
++	return 0;
++}
++
++static int btmtk_stp_flush(struct hci_dev *hdev)
++{
++	struct btmtk_stp *bt = hci_get_drvdata(hdev);
++
++	skb_queue_purge(&bt->txq);
++	return 0;
++}
++
++static int btmtk_stp_close(struct hci_dev *hdev)
++{
++	struct btmtk_stp *bt = hci_get_drvdata(hdev);
++
++	mtk_wcn_wmt_msgcb_unreg(WMTDRV_TYPE_BT);
++	mtk_wcn_stp_register_event_cb(BT_TASK_INDX, NULL);
++	clear_bit(BTMTK_STP_RUNNING, &bt->flags);
++	cancel_work_sync(&bt->tx_work);
++	cancel_work_sync(&bt->rx_work);
++	skb_queue_purge(&bt->txq);
++	btmtk_stp_rx_reset(bt);
++
++	if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_BT) == MTK_WCN_BOOL_FALSE) {
++		bt_dev_err(hdev, "turning Bluetooth off failed");
++		return -EIO;
++	}
++	return 0;
++}
++
++static int btmtk_stp_send(struct hci_dev *hdev, struct sk_buff *skb)
++{
++	struct btmtk_stp *bt = hci_get_drvdata(hdev);
++
++	switch (hci_skb_pkt_type(skb)) {
++	case HCI_COMMAND_PKT:
++		hdev->stat.cmd_tx++;
++		break;
++	case HCI_ACLDATA_PKT:
++		hdev->stat.acl_tx++;
++		break;
++	case HCI_SCODATA_PKT:
++		hdev->stat.sco_tx++;
++		break;
++	}
++
++	/* H:4 packet indicator */
++	memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
++	skb_queue_tail(&bt->txq, skb);
++	queue_work(bt->wq, &bt->tx_work);
++	return 0;
++}
++
++static int btmtk_stp_set_bdaddr(struct hci_dev *hdev, const bdaddr_t *addr)
++{
++	struct sk_buff *skb;
++
++	skb = __hci_cmd_sync(hdev, MTK_HCI_SET_BDADDR, sizeof(*addr), addr,
++			     HCI_INIT_TIMEOUT);
++	if (IS_ERR(skb)) {
++		bt_dev_err(hdev, "setting the address failed (%ld)", PTR_ERR(skb));
++		return PTR_ERR(skb);
++	}
++	kfree_skb(skb);
++	return 0;
++}
++
++static int btmtk_stp_setup(struct hci_dev *hdev)
++{
++	u8 mac[ETH_ALEN];
++	bdaddr_t addr;
++
++	if (!bdaddr || !*bdaddr)
++		return 0;
++	if (!mac_pton(bdaddr, mac)) {
++		bt_dev_err(hdev, "invalid bdaddr parameter, using the chip's address");
++		return 0;
++	}
++	/* bdaddr_t is little endian. */
++	baswap(&addr, (bdaddr_t *)mac);
++	return btmtk_stp_set_bdaddr(hdev, &addr);
++}
++
++static int __init btmtk_stp_init(void)
++{
++	struct btmtk_stp *bt;
++	struct hci_dev *hdev;
++	int ret = -ENOMEM;
++
++	bt = kzalloc(sizeof(*bt), GFP_KERNEL);
++	if (!bt)
++		return -ENOMEM;
++	INIT_WORK(&bt->rx_work, btmtk_stp_rx_work);
++	INIT_WORK(&bt->tx_work, btmtk_stp_tx_work);
++	skb_queue_head_init(&bt->txq);
++
++	/* NULL without CONFIG_PM_SLEEP; the wakeup functions accept that. */
++	bt->ws = wakeup_source_register(NULL, "btmtk_stp");
++	/* Not ordered: a sender waiting for STP must not hold up reception. */
++	bt->wq = alloc_workqueue("btmtk_stp", WQ_HIGHPRI | WQ_UNBOUND, 0);
++	if (!bt->wq)
++		goto err_ws;
++	hdev = hci_alloc_dev();
++	if (!hdev)
++		goto err_wq;
++
++	bt->hdev = hdev;
++	btmtk_stp = bt;
++	hci_set_drvdata(hdev, bt);
++	hdev->bus = HCI_UART;
++	hdev->manufacturer = MTK_MANUFACTURER;
++	hdev->open = btmtk_stp_open;
++	hdev->close = btmtk_stp_close;
++	hdev->flush = btmtk_stp_flush;
++	hdev->send = btmtk_stp_send;
++	hdev->setup = btmtk_stp_setup;
++	hdev->set_bdaddr = btmtk_stp_set_bdaddr;
++	/* The address is lost whenever the function is turned off. */
++	hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
++
++	/*
++	 * No hdev->reset: the only recovery the vendor core offers for a
++	 * command timeout is a firmware assert, which resets Wi-Fi as well.
++	 */
++	ret = hci_register_dev(hdev);
++	if (ret < 0) {
++		pr_err("btmtk_stp: registering the HCI device failed (%d)\n", ret);
++		goto err_hdev;
++	}
++	return 0;
++
++err_hdev:
++	hci_free_dev(hdev);
++err_wq:
++	destroy_workqueue(bt->wq);
++err_ws:
++	wakeup_source_unregister(bt->ws);
++	kfree(bt);
++	return ret;
++}
++
++static void __exit btmtk_stp_exit(void)
++{
++	struct btmtk_stp *bt = btmtk_stp;
++
++	hci_unregister_dev(bt->hdev);
++	hci_free_dev(bt->hdev);
++	destroy_workqueue(bt->wq);
++	wakeup_source_unregister(bt->ws);
++	kfree(bt);
++}
++
++module_init(btmtk_stp_init);
++module_exit(btmtk_stp_exit);
++
++MODULE_DESCRIPTION("Bluetooth HCI driver for MediaTek CONNSYS over WMT/STP");
++MODULE_LICENSE("GPL");
+diff --git a/build.sh b/build.sh
+index f41ca97..2844216 100755
+--- a/build.sh
++++ b/build.sh
+@@ -1,8 +1,9 @@
+ #!/bin/bash
+ # SPDX-License-Identifier: GPL-2.0-or-later
+-# Build the four CONNSYS Wi-Fi modules in dependency order against a built
++# Build the CONNSYS modules in dependency order against a built
+ # xt2575-mainline kernel: btif_drv, wmt_drv (needs btif's symbols),
+-# wmt_chrdev_wifi (needs wmt's), then the gen4m Wi-Fi driver.
++# wmt_chrdev_wifi and btmtk_stp, the Bluetooth HCI driver (need wmt's), then
++# the gen4m Wi-Fi driver.
+ # BUILD is the kernel's O= build directory (default: ../build).
+ set -e
+ P=$(cd "$(dirname "$0")" && pwd)
+@@ -14,4 +15,5 @@ m() {
+ m btif
+ m wmt KBUILD_EXTRA_SYMBOLS="$P/btif/Module.symvers"
+ m wlan-adaptor KBUILD_EXTRA_SYMBOLS="$P/wmt/Module.symvers"
++m bt KBUILD_EXTRA_SYMBOLS="$P/wmt/Module.symvers"
+ BUILD=$B "$P/build-gen4m.sh"
+-- 
+2.56.1
+

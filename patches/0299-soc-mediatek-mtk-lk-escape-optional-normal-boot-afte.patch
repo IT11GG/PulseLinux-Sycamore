@@ -1,0 +1,91 @@
+From a823d417eae178dc4386dbfcc46aa86ac8154b95 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 25 Dec 2026 18:32:51 -0500
+Subject: [PATCH 299/307] soc: mediatek: mtk-lk-escape: optional normal boot
+ after a panic
+
+Every panic ends in fastboot. That protects a tablet whose kernel cannot
+boot, but it is the wrong end for one that has been up for a while: nobody
+may be there to restart it, and LK's pass through fastboot leaves the
+ramoops region unreadable, so the panic's log is gone. Matt Cabrices found
+that the log survives when the panic restarts into a normal boot, and did
+that with a module that clears the reboot mode after this driver's
+restart handler.
+
+Add the choice to the driver itself, as a parameter that user space sets
+once the boot has proven good:
+
+  echo 1 > /sys/module/mtk_lk_escape/parameters/panic_normal_boot
+
+It is off at boot, so early panics still end in fastboot. Orderly
+restarts, "reboot bootloader" and emergency restarts without a panic are
+as before.
+
+Suggested-by: Matt Cabrices <961821+Mattcabrices@users.noreply.github.com>
+---
+ drivers/soc/mediatek/mtk-lk-escape.c | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/soc/mediatek/mtk-lk-escape.c b/drivers/soc/mediatek/mtk-lk-escape.c
+index f55bf8afddb1..e7f94a6c580c 100644
+--- a/drivers/soc/mediatek/mtk-lk-escape.c
++++ b/drivers/soc/mediatek/mtk-lk-escape.c
+@@ -37,6 +37,16 @@
+  * Kernel parameter "mtk_lk_escape=" takes a comma-separated list:
+  *   off          do nothing at all
+  *   norecovery   keep the reboot-mode handling but boot normally in recovery
++ *
++ * Once a boot has proven good, user space can send panics to a normal boot
++ * instead of fastboot:
++ *   echo 1 > /sys/module/mtk_lk_escape/parameters/panic_normal_boot
++ * LK's pass through fastboot leaves the ramoops region unreadable, so the log
++ * of a panic that ends in fastboot is lost; after a normal boot it is in
++ * pstore. The switch is off at boot, which keeps a kernel that panics early
++ * on its way to fastboot; with it set from the command line, such a kernel
++ * would restart forever. Orderly restarts, "reboot bootloader" and
++ * emergency restarts without a panic (sysrq-b) are not affected.
+  */
+ 
+ #define pr_fmt(fmt) "mtk-lk-escape: " fmt
+@@ -45,6 +55,7 @@
+ #include <linux/bits.h>
+ #include <linux/init.h>
+ #include <linux/io.h>
++#include <linux/moduleparam.h>
+ #include <linux/notifier.h>
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+@@ -72,6 +83,10 @@ static bool escape_orderly;
+ static bool escape_off;
+ static bool escape_norecovery;
+ 
++/* Run-time switch: the restart that follows a panic boots normally. */
++static bool escape_panic_normal;
++module_param_named(panic_normal_boot, escape_panic_normal, bool, 0644);
++
+ static int __init escape_param(char *str)
+ {
+ 	char *opt;
+@@ -124,10 +139,16 @@ static int escape_restart(struct notifier_block *nb, unsigned long action,
+ 	const char *cmd = data;
+ 	u32 mode = NONRST2_MODE_BOOTLOADER;
+ 
+-	/* A panic during an orderly restart still goes back to fastboot. */
+-	if (escape_orderly && !panic_in_progress() &&
+-	    !(cmd && !strcmp(cmd, "bootloader")))
++	if (panic_in_progress()) {
++		/*
++		 * Fastboot, unless user space asked for a normal boot. This
++		 * also covers a panic during an orderly restart.
++		 */
++		if (escape_panic_normal)
++			mode = NONRST2_MODE_NORMAL;
++	} else if (escape_orderly && !(cmd && !strcmp(cmd, "bootloader"))) {
+ 		mode = NONRST2_MODE_NORMAL;
++	}
+ 
+ 	pr_emerg("restart (%s%s%s): reboot mode %u\n",
+ 		 cmd ? "\"" : "", cmd ?: "no command", cmd ? "\"" : "", mode);
+-- 
+2.56.1
+

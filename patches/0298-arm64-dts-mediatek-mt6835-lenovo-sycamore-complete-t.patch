@@ -1,0 +1,37 @@
+From 665a15bb77676730bc34bf80993894c6843181dc Mon Sep 17 00:00:00 2001
+From: Matt Cabrices <961821+Mattcabrices@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 14:39:39 -0500
+Subject: [PATCH 298/307] arm64: dts: mediatek: mt6835-lenovo-sycamore:
+ complete the USB PHY tuning
+
+The vendor device tree sets rx-sqth 5, rev4 1 and rev6 3 besides the three
+values already here. (The vendor's rev6 is bits 31:30 of USBPHYACR6, which
+mainline calls pre-emphasis.) Without them, bulk traffic in device mode
+stalls within megabytes and the host drops the tablet. With them, 12 GB
+moved in both directions without a failure at 36 to 43 MB/s.
+
+Tested by writing the same register value at runtime; this patch itself is
+compile-tested only.
+
+Assisted-by: Claude
+---
+ arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts b/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
+index 05625fb931bd..612a7addec71 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6835-lenovo-sycamore.dts
+@@ -213,6 +213,9 @@ &u2port0 {
+ 	mediatek,eye-vrt = <6>;
+ 	mediatek,eye-term = <5>;
+ 	mediatek,discth = <9>;
++	mediatek,rx-sqth = <5>;
++	mediatek,rev4 = <1>;
++	mediatek,pre-emphasis = <3>;	/* vendor: rev6 */
+ };
+ 
+ &disp_pwm {
+-- 
+2.56.1
+

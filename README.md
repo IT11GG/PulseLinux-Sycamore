@@ -14,7 +14,7 @@ project `sycamore`, rebranded Lenovo Idea Tab / Tab K11 Gen 2) in mainline Linux
 
 The SoC is a MediaTek MT6835 (Dimensity 6300), which mainline does not support yet.
 
-Today Linux 7.4-rc1 plus about 290 patches boots Arch Linux ARM from the
+Today Linux 7.4 plus about 300 patches boots Arch Linux ARM from the
 internal UFS storage into KDE Plasma 6, with display, GPU, touch, Wi-Fi,
 audio, battery charging and suspend working. The patches are being sent
 upstream gradually. Until they land (it will take several kernel version cycles,
@@ -37,12 +37,12 @@ your patch.
 
 | What | Where |
 |---|---|
-| Kernel tree | branch [`xt2575-mainline`](https://github.com/jimmielin/linux/tree/xt2575-mainline) of `jimmielin/linux`, on top of `v7.4-rc1` |
-| The same series as patches | [`patches/`](patches/) (`git format-patch v7.4-rc1..xt2575-mainline`; apply with `git am --empty=keep`, since empty commits titled `==== xt2575: ... ====` divide the series into sections: upstream applied, sent, prepared, others' patches from the lists, carry, hacks) |
+| Kernel tree | commit [`42f8bad04d3e`](https://github.com/jimmielin/linux/tree/42f8bad04d3e208a652621088b6f6c25a7588664) of `jimmielin/linux`, on top of `v7.4`, which this repository describes. The branch [`xt2575-mainline`](https://github.com/jimmielin/linux/tree/xt2575-mainline) is rebased and force-pushed, so it can be ahead of this commit |
+| The same series as patches | [`patches/`](patches/) (`git format-patch v7.4..xt2575-mainline`; apply with `git am --empty=keep`, since empty commits titled `==== xt2575: ... ====` divide the series into sections: upstream applied, sent, prepared, others' patches from the lists, carry, hacks) |
 | Boot image build | [`mkimages.sh`](mkimages.sh), [`dtbo/`](dtbo/), [`initramfs/`](initramfs/) |
 | U-Boot as a second stage (optional) | [`bootloader/`](bootloader/): U-Boot patches, image and `/boot` install scripts, `fastboot boot` helper |
-| Root filesystem additions | [`rootfs-overlay/`](rootfs-overlay/), [`ucm2/`](ucm2/) (ALSA UCM), [`tools/tablet/`](tools/tablet/) (Plasma session, Wi-Fi bring-up) |
-| Wi-Fi drivers (out of tree) | [`connsys/`](connsys/) |
+| Root filesystem additions | [`rootfs-overlay/`](rootfs-overlay/), [`ucm2/`](ucm2/) (ALSA UCM), [`tools/tablet/`](tools/tablet/) (Plasma session, Wi-Fi and Bluetooth bring-up) |
+| Wi-Fi and Bluetooth drivers (out of tree) | [`connsys/`](connsys/) |
 | Host tools | [`tools/`](tools/), [`mtk/`](mtk/), [`udev/`](udev/) |
 | Notes | [`docs/booting.md`](docs/booting.md) (bootloader, images, recovery), [`docs/u-boot.md`](docs/u-boot.md) (U-Boot after LK), [`docs/hardware.md`](docs/hardware.md) (hardware and driver map) |
 
@@ -54,22 +54,23 @@ applied on top of `allnoconfig` (`mkimages.sh` does this). The board DT is
 
 | Works | |
 |---|---|
-| Boot | 8 CPUs with cpufreq and idle, clocks, pinctrl, power domains, IOMMU, thermal, watchdog, reboot (back into Linux, or into fastboot after a panic) |
+| Boot | 8 CPUs with cpufreq and idle, clocks, pinctrl, power domains, IOMMU, thermal, watchdog, reboot (back into Linux; after a panic into fastboot, or optionally back into Linux) |
 | Storage | UFS (root filesystem on `userdata`), microSD at SDR104 |
 | PMIC | MT6377 over SPMI: regulators, power key, RTC with alarm wake, ADC, temperatures |
 | Display | 1600x2560 panel on mediatek-drm with DSC, backlight, independent of the bootloader's setup |
 | GPU | Mali through panfrost, with DVFS and cooling |
-| Input | Himax HX83102J touchscreen, power and volume-down keys, hall sensors, BMA530 accelerometer (auto-rotation), vibrator |
+| Input | Himax HX83102J touchscreen, power and volume keys, hall sensors, BMA530 accelerometer (auto-rotation), vibrator |
 | Audio | speakers, headphone jack with detection, built-in and headset microphones, through PipeWire |
 | Power | battery gauge, charging (SC89601D), s2idle suspend |
 | Wi-Fi | through MediaTek's **out-of-tree drivers** ([`connsys/`](connsys/)) |
+| Bluetooth | BR/EDR and LE (keyboards, mice) through a new HCI driver on the same out-of-tree stack ([`connsys/`](connsys/)) |
 | USB | device mode (serial console, network, mass storage) |
 | Bootloader | optional U-Boot after LK: kernel, initramfs and DTB as files in `/boot` (extlinux), previous kernel, boot menu on the keys, `fastboot boot` ([docs/u-boot.md](docs/u-boot.md)) |
 
 | In progress or not done | |
 |---|---|
 | USB-C and host mode | the WUSB3812 port controller works under TCPM as a sink (its modules are still loaded by hand); for host mode, the charger drops out of 5 V boost |
-| Not started | volume-up key, Bluetooth, cameras, the 5G modem, ambient light and SAR sensors, the pen and keyboard accessories |
+| Not started | cameras, the 5G modem, ambient light and SAR sensors, the pen and keyboard accessories |
 
 The series ends with seven commits marked `HACK (bring-up only, do not
 upstream)`. These are debugging aids: opt-in kernel parameters, debugfs
@@ -104,7 +105,7 @@ lists `himax-touchscreen` on a unit like this one.
 4. **Boot it.** Rebuild with `XTROOT=userdata` and flash again. Init then
    mounts `userdata` and hands over to systemd.
 5. **Userspace.** Install the kernel modules, the UCM files and the Plasma
-   session from `tools/tablet/plasma/`. For Wi-Fi, follow
+   session from `tools/tablet/plasma/`. For Wi-Fi and Bluetooth, follow
    [`connsys/README.md`](connsys/README.md).
 6. **Optional: U-Boot.** With U-Boot in `boot_a`, kernels and device
    trees are installed as files in `/boot` instead of being flashed, and
@@ -145,12 +146,15 @@ it is only fair that we pay the same amount of care in providing such contributi
 `</end of rant>`
 
 Planned:
-- MT6835 pinctrl, clocks, power domains
-- SoC dtsi
-- Board
+- MT6835 clocks, power domains
+- The rest of the SoC dtsi and board DTS
 
 Submitted:
-- https://lore.kernel.org/lkml/20261208-up-spmi-mtk-pmif-rcs-bank-v1-1-0ff46b780a18@gmail.com/
+- SPMI RCS SID bank fix (applied for 7.5): https://lore.kernel.org/lkml/20261208-up-spmi-mtk-pmif-rcs-bank-v1-1-0ff46b780a18@gmail.com/
+- Bosch BMA530/BMA580 accelerometer driver, v2: https://lore.kernel.org/r/20261214-b4-bma530-v2-0-b309a8948973@gmail.com
+- MT6835 SoC dtsi and board, minimal, v1: https://lore.kernel.org/r/20261218-b4-mt6835-minimal-v1-0-3020a777e8e6@gmail.com
+- MT6835 pinctrl, v1: https://lore.kernel.org/r/20261217-mt6835-pinctrl-v1-0-d20dbbb65f03@gmail.com
+- mm8013 current sign fix, v1: https://lore.kernel.org/r/20261225-b4-mm8013-current-sign-v1-1-2755761a917b@gmail.com
 
 Series from others included from the LKML into this work:
 - https://lore.kernel.org/lkml/20260916110825.102631-1-angelogioacchino.delregno@collabora.com/
@@ -166,6 +170,11 @@ Series from others included from the LKML into this work:
 - MediaTek's connectivity drivers, from Motorola's
   `vendor-mediatek-kernel_modules-connectivity-*` repositories (see
   [`connsys/`](connsys/)).
+- Matt Cabrices ([@Mattcabrices](https://github.com/Mattcabrices)) tested
+  this port on his tablet and contributed the USB PHY tuning that stops
+  device-mode transfers from stalling, two CONNSYS fixes (the BTIF probe
+  wait, wireless events before the interface is registered), and the idea
+  of restarting into Linux after a panic to keep its log.
 - Earlier work on this device:
   - [Mattcabrices/moto-pad-2026-arch-linux](https://github.com/Mattcabrices/moto-pad-2026-arch-linux):
     Arch Linux on the stock Android kernel;

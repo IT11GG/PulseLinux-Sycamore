@@ -1,0 +1,54 @@
+From d46890c4d6414d36d54ef676ae21e1cd6f2c1c90 Mon Sep 17 00:00:00 2001
+From: Haipeng Lin <jimmie.lin@gmail.com>
+Date: Fri, 25 Dec 2026 18:32:19 -0500
+Subject: [PATCH 296/307] dt-bindings: phy: mediatek,tphy: add mediatek,rx-sqth
+ and mediatek,rev4
+
+MediaTek's device trees tune two more fields of a USB 2.0 port's
+USBPHYACR6 register than the binding describes: the squelch threshold of
+the high-speed receiver ("mediatek,rx-sqth", bits 3:0; the driver always
+writes 2) and one bit of the reserved PHY_REV field ("mediatek,rev4",
+bit 28). The vendor device tree of the Motorola moto pad 2026 (MT6835)
+sets both, and without the vendor's tuning bulk transfers in device mode
+stall on that tablet.
+
+Describe both, with the names the vendor device trees use.
+
+Not for upstream as it is: mediatek,rev4 names a register bit, not what
+it does. Which of the settings the tablet needs is still to be measured;
+if the threshold is enough without the bit, only mediatek,rx-sqth goes
+upstream.
+---
+ .../devicetree/bindings/phy/mediatek,tphy.yaml   | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml b/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
+index babab003904b..bf75286c9759 100644
+--- a/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
++++ b/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
+@@ -244,6 +244,22 @@ patternProperties:
+         minimum: 1
+         maximum: 3
+ 
++      mediatek,rx-sqth:
++        description:
++          The selection of the squelch threshold of the high-speed receiver,
++          the level below which the line counts as idle (U2 phy)
++        $ref: /schemas/types.yaml#/definitions/uint32
++        minimum: 1
++        maximum: 15
++
++      mediatek,rev4:
++        description:
++          Set bit 4 of the reserved RG_USB20_PHY_REV field (bit 28 of
++          USBPHYACR6). MediaTek's device trees set it for some boards; what
++          it changes in the PHY is not documented (U2 phy)
++        $ref: /schemas/types.yaml#/definitions/uint32
++        const: 1
++
+       mediatek,bc12:
+         description:
+           Specify the flag to enable BC1.2 if support it
+-- 
+2.56.1
+

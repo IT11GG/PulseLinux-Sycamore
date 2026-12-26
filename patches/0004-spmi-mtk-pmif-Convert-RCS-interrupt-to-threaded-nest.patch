@@ -1,7 +1,7 @@
-From 68769eaef1671c533c527d4e9a62dfc96a1627ee Mon Sep 17 00:00:00 2001
+From d5995a9dad699efcef4b6ae2c91570ec97ed3a01 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com>
 Date: Thu, 10 Dec 2026 11:34:39 +0100
-Subject: [PATCH 004/297] spmi: mtk-pmif: Convert RCS interrupt to threaded
+Subject: [PATCH 004/307] spmi: mtk-pmif: Convert RCS interrupt to threaded
  nested handler
 
 The MediaTek SPMI 2.0 Controller's Request Capable Slave (RCS)
@@ -25,7 +25,7 @@ Signed-off-by: Abel Vesa <abel.vesa@oss.qualcomm.com>
  1 file changed, 28 insertions(+), 18 deletions(-)
 
 diff --git a/drivers/spmi/spmi-mtk-pmif.c b/drivers/spmi/spmi-mtk-pmif.c
-index 123898da00a7..5f5b30a753a4 100644
+index c686e49262ec..632cf390bd1c 100644
 --- a/drivers/spmi/spmi-mtk-pmif.c
 +++ b/drivers/spmi/spmi-mtk-pmif.c
 @@ -491,10 +491,9 @@ static int pmif_spmi_write_cmd(struct spmi_controller *ctrl, u8 opc, u8 sid,

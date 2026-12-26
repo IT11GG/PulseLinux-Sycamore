@@ -68,6 +68,15 @@ bring-up init have escape hatches:
   why the config makes failures panic.
 - **A plain `reboot` comes back into Linux.** The driver tells an orderly
   restart apart through the reboot notifier.
+- **Panics can restart into Linux instead**, for a tablet that runs
+  unattended: `echo 1 > /sys/module/mtk_lk_escape/parameters/panic_normal_boot`.
+  LK's pass through fastboot also loses the panic's log in pstore, and a
+  normal boot keeps it. The switch is off at every boot. Set it only after
+  the boot has proven good (a timer a few minutes in), so that a kernel
+  which panics early still ends in fastboot and cannot loop.
+- **A task stuck for 60 s is a panic** (the hung-task detector, set that
+  strictly for bring-up). For daily use, raise the limit:
+  `sysctl kernel.hung_task_timeout_secs=240`.
 - **Recovery mode** (`fastboot reboot recovery`, or Power + Vol Up + Vol
   Down): LK boots the same kernel in recovery mode, and the escape driver
   restarts straight into fastboot.

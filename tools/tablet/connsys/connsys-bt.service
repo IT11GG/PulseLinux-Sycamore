@@ -1,0 +1,18 @@
+# Loads the out-of-tree CONNSYS Bluetooth driver (connsys-bt-up.sh). The
+# shared WMT core is started by connsys-wifi.service. To boot without
+# Bluetooth, add systemd.mask=connsys-bt.service to the kernel command line.
+[Unit]
+Description=MT6835 CONNSYS Bluetooth (out-of-tree driver)
+Requires=connsys-wifi.service
+After=connsys-wifi.service
+Before=bluetooth.service
+ConditionPathExists=/lib/modules/%v/extra/connsys/btmtk_stp.ko
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/connsys-bt-up.sh
+ExecStop=/usr/bin/rmmod btmtk_stp
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

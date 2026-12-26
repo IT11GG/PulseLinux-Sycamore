@@ -1,0 +1,39 @@
+From 60dd4995643d9969c0324d745b4ec66802b0377e Mon Sep 17 00:00:00 2001
+From: Matt Cabrices <961821+Mattcabrices@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 11:03:53 -0500
+Subject: [PATCH 10/11] btif: do not wait forever for the probe
+
+BTIF_init() slept until a device probed. If the probe fails or is deferred,
+insmod never returns, cannot be killed and blocks shutdown. Give up after
+10 s and unregister the driver.
+
+Assisted-by: Claude
+---
+ btif/common/mtk_btif.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/btif/common/mtk_btif.c b/btif/common/mtk_btif.c
+index dd60ff5..cbc4632 100644
+--- a/btif/common/mtk_btif.c
++++ b/btif/common/mtk_btif.c
+@@ -3394,8 +3394,16 @@ static int BTIF_init(void)
+ 				i_ret);
+ 
+ 	/* we keep waiting because KE happens if probe function is not called. */
+-	while (btif_probed == 0)
++	for (index = 0; btif_probed == 0 && index < 20; index++)
+ 		msleep(500);
++	if (btif_probed == 0) {
++		pr_err("btif: no device probed within 10 s, giving up\n");
++		if (!i_ret)
++			driver_remove_file(&mtk_btif_dev_drv.driver,
++					   &driver_attr_flag);
++		platform_driver_unregister(&mtk_btif_dev_drv);
++		return -ENODEV;
++	}
+ 
+ /*SW init*/
+ 	for (index = 0; index < BTIF_PORT_NR; index++) {
+-- 
+2.56.1
+

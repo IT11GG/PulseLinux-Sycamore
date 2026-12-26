@@ -1,0 +1,69 @@
+From 02aed2c70c690afb80935efca9b19f8605690ac5 Mon Sep 17 00:00:00 2001
+From: Matt Cabrices <961821+Mattcabrices@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 14:39:39 -0500
+Subject: [PATCH 297/307] phy: mediatek: tphy: support the vendor's squelch
+ threshold and rev4 setting
+
+u2_phy_instance_init() sets the USB 2.0 squelch threshold to 2 for every
+SoC, and nothing can override it. The vendor tree of the moto pad 2026
+(MT6835) asks for 5 ("mediatek,rx-sqth") and also sets bit 28 of
+USBPHYACR6 ("mediatek,rev4"). Add both properties. Boards without them
+keep the current values.
+
+The bit positions were checked against the vendor's phy-mtk-tphy.ko. The
+binding document still needs the two properties.
+
+Assisted-by: Claude
+---
+ drivers/phy/mediatek/phy-mtk-tphy.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/drivers/phy/mediatek/phy-mtk-tphy.c b/drivers/phy/mediatek/phy-mtk-tphy.c
+index 22273a4df9b2..834b291f9f76 100644
+--- a/drivers/phy/mediatek/phy-mtk-tphy.c
++++ b/drivers/phy/mediatek/phy-mtk-tphy.c
+@@ -68,6 +68,7 @@
+ 
+ #define U3P_USBPHYACR6		0x018
+ #define PA6_RG_U2_PRE_EMP		GENMASK(31, 30)
++#define PA6_RG_U2_PHY_REV4		BIT(28)
+ #define PA6_RG_U2_BC11_SW_EN		BIT(23)
+ #define PA6_RG_U2_OTG_VBUSCMP_EN	BIT(20)
+ #define PA6_RG_U2_DISCTH		GENMASK(7, 4)
+@@ -332,6 +333,8 @@ struct mtk_phy_instance {
+ 	int intr;
+ 	int discth;
+ 	int pre_emphasis;
++	int rx_sqth;
++	int rev4;
+ 	bool bc12_en;
+ 	bool type_force_mode;
+ };
+@@ -1145,6 +1148,10 @@ static void phy_parse_property(struct mtk_tphy *tphy,
+ 				 &instance->discth);
+ 	device_property_read_u32(dev, "mediatek,pre-emphasis",
+ 				 &instance->pre_emphasis);
++	device_property_read_u32(dev, "mediatek,rx-sqth",
++				 &instance->rx_sqth);
++	device_property_read_u32(dev, "mediatek,rev4",
++				 &instance->rev4);
+ 	dev_dbg(dev, "bc12:%d, src:%d, vrt:%d, term:%d, intr:%d, disc:%d\n",
+ 		instance->bc12_en, instance->eye_src,
+ 		instance->eye_vrt, instance->eye_term,
+@@ -1189,6 +1196,13 @@ static void u2_phy_props_set(struct mtk_tphy *tphy,
+ 	if (instance->pre_emphasis)
+ 		mtk_phy_update_field(com + U3P_USBPHYACR6, PA6_RG_U2_PRE_EMP,
+ 				     instance->pre_emphasis);
++
++	if (instance->rx_sqth)
++		mtk_phy_update_field(com + U3P_USBPHYACR6, PA6_RG_U2_SQTH,
++				     instance->rx_sqth);
++
++	if (instance->rev4)
++		mtk_phy_set_bits(com + U3P_USBPHYACR6, PA6_RG_U2_PHY_REV4);
+ }
+ 
+ /* type switch for usb3/pcie/sgmii/sata */
+-- 
+2.56.1
+

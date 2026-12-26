@@ -1,7 +1,7 @@
-From d1cd004496f6297ce26106b7513f6dc6a730c552 Mon Sep 17 00:00:00 2001
+From 2d3ac544339ec7210da68777c531f5acdd2a1c8e Mon Sep 17 00:00:00 2001
 From: Haipeng Lin <jimmie.lin@gmail.com>
-Date: Wed, 16 Dec 2026 23:34:57 -0500
-Subject: [PATCH 008/297] iio: accel: add a driver for the Bosch BMA530 and
+Date: Tue, 8 Dec 2026 16:49:25 -0500
+Subject: [PATCH 008/307] iio: accel: add a driver for the Bosch BMA530 and
  BMA580
 
 Add a basic I2C driver for the BMA5 family of accelerometers with raw
@@ -30,7 +30,7 @@ Signed-off-by: Haipeng Lin <jimmie.lin@gmail.com>
  create mode 100644 drivers/iio/accel/bma530.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index f58dd05d94ab..aaf525b5bbdc 100644
+index b8dc1a93fca4..8d0a0b390ed1 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
 @@ -4958,6 +4958,7 @@ M:	Haipeng Lin <jimmie.lin@gmail.com>
@@ -42,10 +42,10 @@ index f58dd05d94ab..aaf525b5bbdc 100644
  BOSCH SENSORTEC BMI270 IMU IIO DRIVER
  M:	Alex Lanzano <lanzano.alex@gmail.com>
 diff --git a/drivers/iio/accel/Kconfig b/drivers/iio/accel/Kconfig
-index 141ac984247c..28a1c4e844fd 100644
+index c6fce69ac470..45a96ab65adf 100644
 --- a/drivers/iio/accel/Kconfig
 +++ b/drivers/iio/accel/Kconfig
-@@ -272,6 +272,17 @@ config BMA400_SPI
+@@ -276,6 +276,17 @@ config BMA400_SPI
  	select REGMAP_SPI
  	depends on BMA400
  
