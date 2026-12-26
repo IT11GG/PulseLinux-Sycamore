@@ -33,15 +33,36 @@ class Format(unittest.TestCase):
             x=data.copy()
             struct.pack_into('<I',x,offset,bad)
             self.assertRaises(ValueError,validate,x)
+
+def verify(data,expected,build):
+    if build!='TB336FU_ROW_OPEN_USER_M1317.3_W_ZUI_17.5.10.321_ST_260804':
+        raise ValueError('unsupported source build')
+    if hashlib.sha256(data).hexdigest()!=expected.lower():
+        raise ValueError('source digest mismatch')
+    return validate(data)
+class Integrity(unittest.TestCase):
+    def test_wrong_origin(self):
+        for build,sha in [('unknown',''),('TB336FU_ROW_OPEN_USER_M1317.3_W_ZUI_17.5.10.321_ST_260804','0'*64)]:
+            self.assertRaises(ValueError,verify,b'data',sha,build)
 if __name__=='__main__':
     if sys.argv[1:]==['--test']: unittest.main(argv=sys.argv[:1])
-    else:
-        root=Path(sys.argv[1]).resolve(strict=True)
-        fw=root/'firmware/himax_boe_fw.bin'
-        require(fw.resolve(strict=True).is_relative_to(root) and fw.is_file())
-        data=fw.read_bytes()
-        print('partition count',validate(data),'sha256',hashlib.sha256(data).hexdigest())
-        if len(sys.argv)==3:
-            target=Path(sys.argv[2]).resolve(strict=True)
-            require(not target.is_relative_to(Path(__file__).resolve().parents[2]))
-            with (target/fw.name).open('xb') as f: f.write(data)
+    import argparse
+    p=argparse.ArgumentParser()
+    p.add_argument('vendor',type=Path)
+    p.add_argument('--out',type=Path)
+    p.add_argument('--build')
+    p.add_argument('--sha256')
+    a=p.parse_args()
+    root=a.vendor.resolve(strict=True)
+    fw=root/'firmware/himax_boe_fw.bin'
+    require(fw.resolve(strict=True).is_relative_to(root) and fw.is_file())
+    data=fw.read_bytes()
+    print('partition count',validate(data),'sha256',hashlib.sha256(data).hexdigest())
+    if a.out or a.sha256 or a.build:
+        if not (a.sha256 and a.build): p.error('trusted --sha256 and --build both required')
+        verify(data,a.sha256,a.build)
+    if a.out:
+        target=a.out.resolve(strict=True)
+        require(not target.is_relative_to(Path(__file__).resolve().parents[2]))
+        with (target/fw.name).open('xb') as f: f.write(data)
+    print('Runtime firmware/controller pairing NOT VERIFIED')

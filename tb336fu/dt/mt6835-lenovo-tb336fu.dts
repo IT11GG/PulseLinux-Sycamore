@@ -53,6 +53,7 @@
 	status = "disabled";
 
 	pmic@3 {
+		/* .321 USID 3 has VBUCK1, VBUCK3 (GPU), VBUCK4. No selectors. */
 		/* Vendor mt6319@3 has a separate mt6315_3-regulator child. */
 		reg = <3 SPMI_USID>;
 		status = "disabled";
@@ -122,6 +123,7 @@
 	status = "disabled";
 	/* BOE 1600x2560 90Hz. Do not bind without DSC and supply validation. */
 	panel@0 {
+		/* BOE .321 profile deliberately unbound: shared vendor node. */
 		/* Stock panel,sycamore. No driver match or power sequence. */
 		reset-gpios = <&pio 86 GPIO_ACTIVE_HIGH>;
 		pm-enable-gpios = <&pio 87 GPIO_ACTIVE_HIGH>;
