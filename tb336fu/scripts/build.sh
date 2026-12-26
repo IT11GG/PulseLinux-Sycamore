@@ -16,6 +16,7 @@ run() {
 run integrate bash scripts/integrate.sh
 run host bash scripts/host.sh
 run memory python3 tests/memory.py
+run thermal python3 tests/thermal.py
 run firmware python3 scripts/himax.py --test
 run min bash scripts/kernel.sh tb336fu_minimal configure Image
 run dev bash scripts/kernel.sh tb336fu_development configure Image modules
