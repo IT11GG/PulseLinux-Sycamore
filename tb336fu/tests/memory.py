@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Half-open address intervals. No gap in a map is presumed usable."""
+import json,sys,unittest
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]/'hardware'
+stock=json.loads((root/'stock.json').read_text())
+actual=json.loads((root/'memory.json').read_text())
+def check(ok,reason):
+    if not ok: raise ValueError(reason)
+def span(start,size,align=4096,bits=64):
+    check(all(type(n) is int for n in (start,size,align,bits)), 'non-integer')
+    check(0<bits<=64 and start>=0 and size>0 and start+size<=1<<bits,'address range')
+    check(align>=4096 and not align&(align-1) and start%align==0 and size%4096==0,'alignment')
+    return start,start+size
+def disjoint(items):
+    ranges=sorted(items)
+    for a,b in zip(ranges,ranges[1:]): check(a[1]<=b[0],'overlap')
+def validate(m):
+    banks=[span(*b) for b in m['verified_banks']]
+    disjoint(banks)
+    zones=[]
+    for group in ('reserved','usable'):
+        for record in m[group]:
+            lo,hi=span(*record)
+            check(any(a<=lo and hi<=b for a,b in banks),'outside bank')
+            zones.append((lo,hi))
+    disjoint(zones)
+    if m['usable']:
+        check(m['runtime_map_verified'] is True and not m['unknown'],'incomplete map')
+    return bool(m['usable'])
+def dynamic(d):
+    span(0,d['size'],d['align'])
+    if d['window']:
+        lo,hi=span(*d['window'])
+        check((lo+d['align']-1)//d['align']*d['align']+d['size']<=hi,'allocation window')
+    check(not (d['no_map'] and d['reusable']),'incompatible flags')
+class Memory(unittest.TestCase):
+    def test_bounds(self):
+        for r in [(-4096,4096),(0,0),(1,4096),(4096,1),(0,4096,0),(0,4096,12288),
+                  (2**64-4096,8192),(2**34,4096,4096,34),(True,4096)]:
+            self.assertRaises(ValueError,span,*r)
+        self.assertEqual(span(2**64-4096,4096)[1],2**64)
+    def test_collision(self):
+        m=dict(actual,verified_banks=[[0,16384]],reserved=[[0,8192]],unknown=[],runtime_map_verified=True)
+        for ranges in ([[4096,8192]],[[8192,12288]],[[8192,8192],[12288,4096]]):
+            self.assertRaises(ValueError,validate,dict(m,usable=ranges))
+        self.assertTrue(validate(dict(m,usable=[[8192,8192]])))
+        self.assertRaises(ValueError,validate,dict(m,verified_banks=[[0,8192],[4096,4096]]))
+    def test_closed(self):
+        self.assertFalse(validate(actual))
+        self.assertRaises(ValueError,validate,dict(actual,verified_banks=[[0,4096]],usable=[[0,4096]]))
+    def test_stock(self):
+        lo,hi=span(*stock['static_memory'])
+        self.assertGreater(actual['MemTotal_KiB']*1024,hi-lo)
+        self.assertEqual(len(stock['dynamic']),5)
+        for d in stock['dynamic'].values(): dynamic(d)
+        d=next(iter(stock['dynamic'].values()))
+        self.assertRaises(ValueError,dynamic,dict(d,window=[0,4096]))
+if __name__=='__main__':
+    if len(sys.argv)>1:
+        print('usable declared:',validate(json.loads(Path(sys.argv[1]).read_text())))
+    else:
+        print('NO BOOT: zero verified usable regions. Unplaced:',actual['unknown'])
+        unittest.main(verbosity=2)

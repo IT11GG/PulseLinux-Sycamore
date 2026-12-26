@@ -1,0 +1,10 @@
+{
+ "source": "TB336FU ROW .321 static DT + Phase 1 /proc/meminfo",
+ "MemTotal_KiB": 7995020,
+ "CmaTotal_KiB": 475136,
+ "verified_banks": [],
+ "reserved": [],
+ "usable": [],
+ "unknown": ["ATF","TEE","SCP","DSP","CONNSYS EMI","GPU buffers","framebuffer","CMA placement","LK","preloader","DRAM banks"],
+ "runtime_map_verified": false
+}

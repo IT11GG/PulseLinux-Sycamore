@@ -1,0 +1,909 @@
+{
+  "dma_bits": {
+    "/soc/gce@1e980000": 34,
+    "/soc/gce@1e990000": 34,
+    "/soc/mdpsys-config@1f000000": 35
+  },
+  "dynamic": {
+    "ccci-dpmaif-cache-memory": {
+      "align": 4096,
+      "no_map": false,
+      "reusable": false,
+      "size": 1638400,
+      "window": [
+        1073741824,
+        4026531840
+      ]
+    },
+    "ccci-dpmaif-nocache-memory": {
+      "align": 4096,
+      "no_map": true,
+      "reusable": false,
+      "size": 327680,
+      "window": [
+        1073741824,
+        4026531840
+      ]
+    },
+    "cmdq-resv-memory": {
+      "align": 4096,
+      "no_map": false,
+      "reusable": false,
+      "size": 2097152,
+      "window": []
+    },
+    "ssheap-reserved-cma_memory": {
+      "align": 2097152,
+      "no_map": false,
+      "reusable": true,
+      "size": 268435456,
+      "window": []
+    },
+    "ssmr-reserved-cma_memory": {
+      "align": 16777216,
+      "no_map": false,
+      "reusable": true,
+      "size": 268435456,
+      "window": []
+    }
+  },
+  "gpu_hz_uv": {
+    "1003000000": 856250,
+    "1017000000": 862500,
+    "1031000000": 868750,
+    "1045000000": 875000,
+    "1058000000": 881250,
+    "1072000000": 887500,
+    "1086000000": 893750,
+    "1100000000": 900000,
+    "390000000": 675000,
+    "415000000": 681250,
+    "441000000": 681250,
+    "467000000": 681250,
+    "493000000": 687500,
+    "519000000": 687500,
+    "545000000": 687500,
+    "570000000": 693750,
+    "596000000": 693750,
+    "622000000": 693750,
+    "648000000": 700000,
+    "674000000": 700000,
+    "700000000": 700000,
+    "711000000": 706250,
+    "722000000": 712500,
+    "733000000": 718750,
+    "745000000": 725000,
+    "756000000": 731250,
+    "767000000": 737500,
+    "778000000": 743750,
+    "790000000": 750000,
+    "801000000": 756250,
+    "812000000": 756250,
+    "823000000": 762500,
+    "835000000": 768750,
+    "846000000": 775000,
+    "857000000": 781250,
+    "868000000": 787500,
+    "880000000": 793750,
+    "893000000": 800000,
+    "907000000": 806250,
+    "921000000": 812500,
+    "935000000": 818750,
+    "948000000": 825000,
+    "962000000": 831250,
+    "976000000": 843750,
+    "990000000": 850000
+  },
+  "memreserve": [],
+  "rails": {
+    "/odm/rt5133-gpio1": [
+      "rt5133-gpio1",
+      1800000,
+      1800000,
+      false,
+      false
+    ],
+    "/odm/rt5133-gpio2": [
+      "rt5133-gpio2",
+      1800000,
+      1800000,
+      false,
+      false
+    ],
+    "/odm/rt5133-gpio3": [
+      "rt5133-gpio3",
+      1800000,
+      1800000,
+      false,
+      false
+    ],
+    "/soc/dvfsrc@1c00f000/dvfsrc-vcore": [
+      "dvfsrc-vcore",
+      550000,
+      725000,
+      false,
+      true
+    ],
+    "/soc/dvfsrc@1c00f000/dvfsrc-vscp": [
+      "dvfsrc-vscp",
+      550000,
+      725000,
+      false,
+      true
+    ],
+    "/soc/i2c@11b21000/mt6375@34/chg/otg": [
+      "usb-otg-vbus",
+      4850000,
+      5500000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/BASE": [
+      "rt5133,base",
+      null,
+      null,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO1": [
+      "rt5133-ldo1",
+      1800000,
+      1800000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO2": [
+      "rt5133-ldo2",
+      1800000,
+      3200000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO3": [
+      "rt5133-ldo3",
+      1700000,
+      3000000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO4": [
+      "rt5133-ldo4",
+      1700000,
+      3000000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO5": [
+      "rt5133-ldo5",
+      1700000,
+      3000000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO6": [
+      "rt5133-ldo6",
+      1700000,
+      3000000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO7": [
+      "rt5133-ldo7",
+      900000,
+      1200000,
+      false,
+      false
+    ],
+    "/soc/i2c@11b21000/rt5133@18/regulators/LDO8": [
+      "rt5133-ldo8",
+      855000,
+      1200000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/mt6319@3/mt6319-3-regulator/3-vbuck1": [
+      "3_vbuck1",
+      300000,
+      1193750,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/mt6319@3/mt6319-3-regulator/3-vbuck3": [
+      "3_vbuck3",
+      300000,
+      1193750,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/mt6319@3/mt6319-3-regulator/3-vbuck4": [
+      "3_vbuck4",
+      300000,
+      1193750,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/isink-load": [
+      "mt6377_isink_load",
+      null,
+      null,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/va12": [
+      "mt6377_va12",
+      1100000,
+      1300000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vaud18": [
+      "mt6377_vaud18",
+      1700000,
+      1900000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vaud28": [
+      "mt6377_vaud28",
+      2700000,
+      2900000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vaux18": [
+      "mt6377_vaux18",
+      1800000,
+      1900000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbif28": [
+      "mt6377_vbif28",
+      2700000,
+      2900000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck1": [
+      "mt6377_vbuck1",
+      300000,
+      1193750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck2": [
+      "mt6377_vbuck2",
+      300000,
+      1193750,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck3": [
+      "mt6377_vbuck3",
+      300000,
+      1193750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck3-sshub": [
+      "mt6377_vbuck3_sshub",
+      300000,
+      1193750,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck4": [
+      "mt6377_vbuck4",
+      300000,
+      1193750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck5": [
+      "mt6377_vbuck5",
+      0,
+      0,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vbuck6": [
+      "mt6377_vbuck6",
+      300000,
+      1193750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vcn18": [
+      "mt6377_vcn18",
+      1600000,
+      1800000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vcn33-1": [
+      "mt6377_vcn33_1",
+      2800000,
+      3500000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vcn33-2": [
+      "mt6377_vcn33_2",
+      2800000,
+      3500000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vefuse": [
+      "mt6377_vefuse",
+      1700000,
+      1900000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vemc": [
+      "mt6377_vemc",
+      1200000,
+      3500000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vfp": [
+      "mt6377_vfp",
+      2800000,
+      2800000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vibr": [
+      "mt6377_vibr",
+      1200000,
+      3300000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vio18": [
+      "mt6377_vio18",
+      1700000,
+      1900000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vio28": [
+      "mt6377_vio28",
+      1200000,
+      1200000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vm18": [
+      "mt6377_vm18",
+      1700000,
+      1900000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vmc": [
+      "mt6377_vmc",
+      1700000,
+      3000000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vmch-eint-high": [
+      "mt6377_vmch_eint_high",
+      1700000,
+      3300000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vmch-eint-low": [
+      "mt6377_vmch_eint_low",
+      1700000,
+      3300000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vrf09": [
+      "mt6377_vrf09",
+      900000,
+      1000000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vrf12": [
+      "mt6377_vrf12",
+      1100000,
+      1300000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vrf18": [
+      "mt6377_vrf18",
+      1700000,
+      1900000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vrfio18": [
+      "mt6377_vrfio18",
+      1700000,
+      1900000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vrfva12": [
+      "mt6377_vrfva12",
+      1100000,
+      1300000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vs1": [
+      "mt6377_vs1",
+      300000,
+      2200000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vs2": [
+      "mt6377_vs2",
+      300000,
+      1600000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vsram-md": [
+      "mt6377_vsram_md",
+      0,
+      0,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vsram-others": [
+      "mt6377_vsram_others",
+      500000,
+      1293750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vsram-others-sshub": [
+      "mt6377_vsram_others_sshub",
+      500000,
+      1293750,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vsram-proc1": [
+      "mt6377_vsram_proc1",
+      500000,
+      1293750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vsram-proc2": [
+      "mt6377_vsram_proc2",
+      500000,
+      1293750,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vtp": [
+      "mt6377_vtp",
+      1200000,
+      3300000,
+      false,
+      false
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vufs": [
+      "mt6377_vufs",
+      1700000,
+      1900000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vusb": [
+      "mt6377_vusb",
+      3000000,
+      3000000,
+      false,
+      true
+    ],
+    "/soc/spmi@1c804000/pmic@4/regulators/vxo22": [
+      "mt6377_vxo22",
+      1800000,
+      2200000,
+      false,
+      true
+    ]
+  },
+  "sha256": "a01694c1f3d2017f0dc42d165d125bb6fe7e9b454cc260ee13b89c1a09917fb0",
+  "signals": {
+    "/soc/dsi@14017000/panel1@0": {
+      "bias-gpios": [
+        35,
+        150,
+        0,
+        35,
+        151,
+        0
+      ],
+      "pm-enable-gpios": [
+        35,
+        87,
+        0
+      ],
+      "reg": [
+        0
+      ],
+      "reset-gpios": [
+        35,
+        86,
+        0
+      ]
+    },
+    "/soc/mali@13000000": {
+      "interrupts": [
+        0,
+        269,
+        4,
+        0,
+        0,
+        270,
+        4,
+        0,
+        0,
+        271,
+        4,
+        0,
+        0,
+        272,
+        4,
+        0,
+        0,
+        273,
+        4,
+        0
+      ],
+      "reg": [
+        0,
+        318767104,
+        0,
+        16384
+      ]
+    },
+    "/soc/mmc@11240000": {
+      "bus-width": [
+        4
+      ],
+      "cd-gpios": [
+        35,
+        14,
+        0
+      ],
+      "interrupts": [
+        0,
+        388,
+        4,
+        0
+      ],
+      "max-frequency": [
+        200000000
+      ],
+      "reg": [
+        0,
+        287571968,
+        0,
+        4096,
+        0,
+        300417024,
+        0,
+        4096
+      ],
+      "sd-uhs-ddr50": [],
+      "sd-uhs-sdr104": [],
+      "sd-uhs-sdr12": [],
+      "sd-uhs-sdr25": [],
+      "sd-uhs-sdr50": []
+    },
+    "/soc/spi3@11013000/touch@0": {
+      "himax,display-coords": [
+        0,
+        16000,
+        0,
+        25600
+      ],
+      "himax,irq-gpio": [
+        35,
+        9,
+        8200
+      ],
+      "himax,panel-coords": [
+        0,
+        16000,
+        0,
+        25600
+      ],
+      "himax,rst-gpio": [
+        35,
+        43,
+        0
+      ],
+      "novatek,irq-gpio": [
+        35,
+        9,
+        8193
+      ],
+      "novatek,reset-gpio": [
+        35,
+        43,
+        0
+      ],
+      "reg": [
+        0
+      ],
+      "spi-cpha": [],
+      "spi-max-frequency": [
+        10000000
+      ]
+    }
+  },
+  "static_memory": [
+    1073741824,
+    1073741824
+  ],
+  "supplies": {
+    "/camera_af_hw_node:camaf_m1_pmic-supply": "/soc/spmi@1c804000/pmic@4/regulators/vibr",
+    "/cpuhvfs@114400:proc1-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck4",
+    "/cpuhvfs@114400:proc2-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck1",
+    "/cpuhvfs@114400:proc3-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck4",
+    "/mmdvfs-debug:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/mmdvfs:_vcore-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck3",
+    "/mmdvfs:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/odm/rt5133-gpio1:vin-supply": "/soc/i2c@11b21000/rt5133@18/regulators/LDO1",
+    "/odm/rt5133-gpio2:vin-supply": "/soc/i2c@11b21000/rt5133@18/regulators/LDO1",
+    "/odm/rt5133-gpio3:vin-supply": "/soc/i2c@11b21000/rt5133@18/regulators/LDO1",
+    "/scp@1c700000:vscp0-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck3-sshub",
+    "/smi_disp_comm@1e801000:mmdvfs-dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/cam_qos_legacy:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/dispsys_config@14000000:mmdvfs-dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/dvfsrc@1c00f000/dvfsrc-helper:rc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/dvfsrc@1c00f000/dvfsrc-helper:rc-vscp-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vscp",
+    "/soc/dvfsrc@1c00f000/dvfsrc-helper:vcore-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck3",
+    "/soc/dvfsrc@1c00f000/dvfsrc-met:rc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/ged:gpufreq-supply": "/soc/gpufreq",
+    "/soc/gpufreq:_dvfsrc-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/gpufreq:_vcore-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck3",
+    "/soc/gpufreq:_vgpu-supply": "/soc/spmi@1c804000/mt6319@3/mt6319-3-regulator/3-vbuck3",
+    "/soc/gpufreq:_vsram-supply": "/soc/spmi@1c804000/pmic@4/regulators/vsram-others",
+    "/soc/gpufreq:fhctl-supply": "/soc/fhctl@1000ce00",
+    "/soc/gpufreq:gpufreq_wrapper-supply": "/soc/gpufreq_wrapper",
+    "/soc/i2c@11b21000/rt5133@18:gpio-supply": "/soc/i2c@11b21000/rt5133@18/regulators/LDO1",
+    "/soc/jpgenc@17030000:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/kd_camera_hw1@1a004000:cam0_vcama-supply": "/soc/spmi@1c804000/pmic@4/regulators/vfp",
+    "/soc/kd_camera_hw1@1a004000:cam0_vcamaf-supply": "/soc/spmi@1c804000/pmic@4/regulators/vibr",
+    "/soc/kd_camera_hw1@1a004000:cam0_vcamd-supply": "/soc/spmi@1c804000/pmic@4/regulators/vio28",
+    "/soc/kd_camera_hw1@1a004000:cam0_vcamio-supply": "/soc/spmi@1c804000/pmic@4/regulators/vaud18",
+    "/soc/kd_camera_hw1@1a004000:cam1_vcama-supply": "/soc/spmi@1c804000/pmic@4/regulators/vfp",
+    "/soc/kd_camera_hw1@1a004000:cam1_vcamd-supply": "/soc/spmi@1c804000/pmic@4/regulators/vio28",
+    "/soc/kd_camera_hw1@1a004000:cam1_vcamio-supply": "/soc/spmi@1c804000/pmic@4/regulators/vaud18",
+    "/soc/mali@13000000:ged-supply": "/soc/ged",
+    "/soc/mddriver:md-vdigrf-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck5",
+    "/soc/mddriver:md-vmodem-supply": "/soc/spmi@1c804000/mt6319@3/mt6319-3-regulator/3-vbuck1",
+    "/soc/mddriver:md-vsram-supply": "/soc/spmi@1c804000/mt6319@3/mt6319-3-regulator/3-vbuck4",
+    "/soc/mdp@1f000000:isp-dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/mdp@1f000000:mdp-dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/mmc@11230000:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/mmc@11230000:vmmc-supply": "/soc/spmi@1c804000/pmic@4/regulators/vemc",
+    "/soc/mmc@11230000:vqmmc-supply": "/soc/spmi@1c804000/pmic@4/regulators/vufs",
+    "/soc/mmc@11240000:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/mmc@11240000:vmmc-supply": "/soc/spmi@1c804000/pmic@4/regulators/vmch-eint-low",
+    "/soc/mmc@11240000:vqmmc-supply": "/soc/spmi@1c804000/pmic@4/regulators/vmc",
+    "/soc/regulator-vibrator:vib-supply": "/soc/spmi@1c804000/pmic@4/regulators/vibr",
+    "/soc/scp-dvfs:dvfsrc-vscp-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vscp",
+    "/soc/scp-dvfs:sshub-vcore-supply": "/soc/spmi@1c804000/pmic@4/regulators/vbuck3-sshub",
+    "/soc/scp-dvfs:sshub-vsram-supply": "/soc/spmi@1c804000/pmic@4/regulators/vsram-others-sshub",
+    "/soc/seninf_top@1a004000:dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/spmi@1c804000/pmic@4/mt6377-auxadc:isink_load-supply": "/soc/spmi@1c804000/pmic@4/regulators/isink-load",
+    "/soc/spmi@1c804000/pmic@4/mt6377codec:reg-vaud28-supply": "/soc/spmi@1c804000/pmic@4/regulators/vaud28",
+    "/soc/ufshci@112b0000:vcc-supply": "/soc/spmi@1c804000/pmic@4/regulators/vemc",
+    "/soc/usb0@11201000:vusb33-supply": "/soc/spmi@1c804000/pmic@4/regulators/vusb",
+    "/soc/vdec@16000000:mmdvfs-dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/soc/venc@17000000:mmdvfs-dvfsrc-vcore-supply": "/soc/dvfsrc@1c00f000/dvfsrc-vcore",
+    "/trusty/mtee:tz-supply": "/trusty/tz-system",
+    "/trusty/tz-system:irq-supply": "/trusty/trusty-irq",
+    "/trusty/tz-system:virtio-supply": "/trusty/trusty-virtio"
+  },
+  "trips": {
+    "/thermal-zones/gpu2/trips/trip-point@0": [
+      "passive",
+      85000,
+      2000
+    ],
+    "/thermal-zones/soc_max/trips/soc_max_crit@0": [
+      "critical",
+      113500,
+      2000
+    ]
+  },
+  "zones": {
+    "ap_ntc": [
+      "/thermal-ntc1",
+      []
+    ],
+    "board_ntc": [
+      "/thermal-ntc9",
+      []
+    ],
+    "charger_ntc": [
+      "/thermal-ntc5",
+      []
+    ],
+    "consys": [
+      "/soc/consys@18002000",
+      []
+    ],
+    "cpu_big1": [
+      "/soc/lvts@10315000",
+      [
+        1
+      ]
+    ],
+    "cpu_big2": [
+      "/soc/lvts@10315000",
+      [
+        2
+      ]
+    ],
+    "cpu_big3": [
+      "/soc/lvts@10315000",
+      [
+        3
+      ]
+    ],
+    "cpu_big4": [
+      "/soc/lvts@10315000",
+      [
+        4
+      ]
+    ],
+    "cpu_little1": [
+      "/soc/lvts@10315000",
+      [
+        5
+      ]
+    ],
+    "cpu_little2": [
+      "/soc/lvts@10315000",
+      [
+        6
+      ]
+    ],
+    "cpu_little3": [
+      "/soc/lvts@10315000",
+      [
+        7
+      ]
+    ],
+    "cpu_little4": [
+      "/soc/lvts@10315000",
+      [
+        8
+      ]
+    ],
+    "flash_ntc": [
+      "/thermal-ntc6",
+      []
+    ],
+    "gpu1": [
+      "/soc/lvts@10315000",
+      [
+        10
+      ]
+    ],
+    "gpu2": [
+      "/soc/lvts@10315000",
+      [
+        9
+      ]
+    ],
+    "ltepa_ntc": [
+      "/thermal-ntc2",
+      []
+    ],
+    "md1": [
+      "/soc/lvts@10315000",
+      [
+        15
+      ]
+    ],
+    "md2": [
+      "/soc/lvts@10315000",
+      [
+        16
+      ]
+    ],
+    "md3": [
+      "/soc/lvts@10315000",
+      [
+        17
+      ]
+    ],
+    "md4": [
+      "/soc/lvts@10315000",
+      [
+        18
+      ]
+    ],
+    "nrpa_ntc": [
+      "/thermal-ntc3",
+      []
+    ],
+    "pmic6377_vbuck2": [
+      "/mt6377-temp",
+      [
+        1
+      ]
+    ],
+    "pmic6377_vemc": [
+      "/mt6377-temp",
+      [
+        2
+      ]
+    ],
+    "pmic6377_vmch": [
+      "/mt6377-temp",
+      [
+        3
+      ]
+    ],
+    "pmic6377_vs1": [
+      "/mt6377-temp",
+      [
+        0
+      ]
+    ],
+    "soc1": [
+      "/soc/lvts@10315000",
+      [
+        11
+      ]
+    ],
+    "soc2": [
+      "/soc/lvts@10315000",
+      [
+        12
+      ]
+    ],
+    "soc3": [
+      "/soc/lvts@10315000",
+      [
+        13
+      ]
+    ],
+    "soc4": [
+      "/soc/lvts@10315000",
+      [
+        14
+      ]
+    ],
+    "soc_max": [
+      "/soc/lvts@10315000",
+      [
+        0
+      ]
+    ],
+    "tsx_ntc": [
+      "/thermal-ntc4",
+      []
+    ],
+    "usb_ntc": [
+      "/thermal-ntc8",
+      []
+    ],
+    "wifi_ntc": [
+      "/thermal-ntc7",
+      []
+    ]
+  }
+}
