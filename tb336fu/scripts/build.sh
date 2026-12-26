@@ -15,10 +15,14 @@ run() {
 }
 run integrate bash scripts/integrate.sh
 run host bash scripts/host.sh
+run memory python3 tests/memory.py
+run firmware python3 scripts/himax.py --test
 run min bash scripts/kernel.sh tb336fu_minimal configure Image
 run dev bash scripts/kernel.sh tb336fu_development configure Image modules
 run dt bash scripts/dt.sh
 run ext bash scripts/external.sh
+run sparse bash scripts/sparse.sh
+run board python3 tests/board.py
 run ram bash scripts/initramfs.sh
 run virt bash scripts/kernel.sh virt configure Image
 run qemu python3 tests/qemu.py
@@ -27,6 +31,15 @@ if [[ $RADIO == 1 ]]; then
         run radio-fetch bash ../connsys/fetch-base.sh "$W/radio"
     fi
     test "$(git -C "$W/radio" rev-parse HEAD^{tree})" = 09a806bc6e0ea3238a65837e88fbf3f9cac330e3
-    run radio taskset -c "0-$((JOBS-1))" env BUILD="$W/tb336fu_development" bash "$W/radio/build.sh"
+    export RADIO_DIR="$W/phase2b/clean"
+    if [[ ! -d $RADIO_DIR ]]; then
+        git clone -q "$W/radio" "$RADIO_DIR"
+    fi
+    test "$(git -C "$RADIO_DIR" rev-parse HEAD^{tree})" = 09a806bc6e0ea3238a65837e88fbf3f9cac330e3
+    if git -C "$RADIO_DIR" diff --quiet HEAD; then
+        git -C "$RADIO_DIR" apply "$PWD/hardware/connsys.patch"
+    fi
+    git -C "$RADIO_DIR" diff HEAD | cmp - hardware/connsys.patch
+    run radio taskset -c "0-$((JOBS-1))" env BUILD="$W/tb336fu_development" bash "$RADIO_DIR/build.sh"
 fi
 run audit python3 tests/audit.py
