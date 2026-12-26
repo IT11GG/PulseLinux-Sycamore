@@ -14,7 +14,40 @@ def replay(zone,mc,previous=False):
     kind,limit,hyst=trips[0]
     if kind=='critical' and previous: return kind
     return kind if mc>=limit-(hyst if previous else 0) else 'below trip'
+def classify(readings,bounds,stale):
+    # Offline refusal policy. No fallback temperature on telemetry faults.
+    for name in stock['zones']:
+        if name in stale or name not in bounds or name not in readings:
+            return 'STOP'
+        lo,hi=bounds[name]
+        val=readings[name]
+        if any(type(x) is not int for x in (lo,hi,val)) or not lo<hi or not lo<=val<=hi:
+            return 'STOP'
+    if replay('soc_max',readings['soc_max'])=='critical': return 'STOP'
+    if replay('gpu2',readings['gpu2'])=='passive': return 'THROTTLE'
+    return 'UNQUALIFIED'  # No calibrated battery guard or tested shutdown.
+
 class Replay(unittest.TestCase):
+    def test_all_sources(self):
+        sources=stock['zones']
+        self.assertEqual(len(sources),33)
+        self.assertEqual(sorted(ch[0] for path,ch in sources.values() if 'lvts@' in path),list(range(19)))
+        self.assertEqual(sorted(ch[0] for path,ch in sources.values() if path=='/mt6377-temp'),list(range(4)))
+        self.assertEqual(sum(path.startswith('/thermal-ntc') for path,ch in sources.values()),9)
+        # Synthetic values and validity bounds, never board policy.
+        values=dict.fromkeys(sources,25000)
+        bounds=dict.fromkeys(sources,(-50000,150000))
+        self.assertEqual(classify(values,bounds,set()),'UNQUALIFIED')
+        self.assertEqual(classify(dict(values,gpu2=85000),bounds,set()),'THROTTLE')
+        self.assertEqual(classify(dict(values,soc_max=113500),bounds,set()),'STOP')
+        for name in sources:
+            self.assertEqual(classify(values,bounds,{name}),'STOP')
+            v=values.copy()
+            del v[name]
+            self.assertEqual(classify(v,bounds,set()),'STOP')
+            for bad in [None,False,999999,-999999]:
+                v[name]=bad
+                self.assertEqual(classify(v,bounds,set()),'STOP')
     def test_gpu(self):
         self.assertEqual(replay('gpu2',84999),'below trip')
         self.assertEqual(replay('gpu2',85000),'passive')

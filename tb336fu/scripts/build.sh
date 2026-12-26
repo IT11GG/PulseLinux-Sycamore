@@ -16,6 +16,7 @@ run() {
 run integrate bash scripts/integrate.sh
 run host bash scripts/host.sh
 run memory python3 tests/memory.py
+run power python3 tests/power_graph.py
 run thermal python3 tests/thermal.py
 run firmware python3 scripts/himax.py --test
 run min bash scripts/kernel.sh tb336fu_minimal configure Image
@@ -24,6 +25,7 @@ run dt bash scripts/dt.sh
 run ext bash scripts/external.sh
 run sparse bash scripts/sparse.sh
 run board python3 tests/board.py
+run panel python3 -B tests/panel.py
 run ram bash scripts/initramfs.sh
 run virt bash scripts/kernel.sh virt configure Image
 run qemu python3 tests/qemu.py
@@ -44,3 +46,4 @@ if [[ $RADIO == 1 ]]; then
     run radio taskset -c "0-$((JOBS-1))" env BUILD="$W/tb336fu_development" bash "$RADIO_DIR/build.sh"
 fi
 run audit python3 tests/audit.py
+if [[ ${GRAPHICS:-0} == 1 ]]; then run graphics bash graphics/test.sh; fi
