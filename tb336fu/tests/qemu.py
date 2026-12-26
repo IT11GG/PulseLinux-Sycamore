@@ -42,7 +42,7 @@ with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             p.kill()
         sys.stdout.buffer.write(data.replace(b'\r',b''))
 for token in [b'PULSE_PID1=1', b'PULSE_SHELL_READY', b'PROBE_aarch64', b'PULSE_MEMORY',
-              b'PULSE_DEVICES', b'PULSE_DT', b'linux,dummy-virt', b'PULSE_LOG', b'ok 1 pulse-sycamore',
+              b'PULSE_DEVICES', b'PULSE_DT', b'linux,dummy-virt', b'PULSE_LOG', b'ok 1 pulse-sycamore', b'pass:4 fail:0 skip:0 total:4',
               b'proc /proc proc ro', b'sysfs /sys sysfs ro']:
     if token not in data:
         sys.exit(f'Missing {token!r}')

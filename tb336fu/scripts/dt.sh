@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 W=${W:-/var/tmp/pulse-tb336fu-2a}
 K="$W/kernel"
+exec 9>"$W/dt.lock"
+flock 9
 md="$K/arch/arm64/boot/dts/mediatek"
 schema="$K/Documentation/devicetree/bindings/arm/mediatek.yaml"
 grep -q 'lenovo,tb336fu' "$schema" || sed -i '/- lenovo,sycamore$/a\              - lenovo,tb336fu' "$schema"
