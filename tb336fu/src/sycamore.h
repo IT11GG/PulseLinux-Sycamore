@@ -79,6 +79,43 @@ static inline int pulse_decode(int state, int faults, struct pulse_status *s)
 	return 0;
 }
 
+/* Transport errors must be handled before narrowing/masking a byte. */
+static inline int pulse_sample(unsigned int reg, int raw)
+{
+	if (raw < 0)
+		return raw;
+	if (raw > 255)
+		return -ERANGE;
+	switch (reg) {
+	case 2: return pulse_ichg_ua(raw & 63);
+	case 4: return pulse_vreg_uv(raw >> 3);
+	case 8: return (raw >> 3) & 3;
+	default: return -EINVAL;
+	}
+}
+
+/* No qualified silicon revisions in this phase. */
+static inline int pulse_identity(int present, int revision)
+{
+	if (!present)
+		return -ENODEV;
+	if (revision < 0)
+		return revision;
+	if (revision > 255)
+		return -ERANGE;
+	return -EOPNOTSUPP;
+}
+
+/* Validate a supplied sensor calibration interval, never infer a limit. */
+static inline int pulse_temperature(int valid, int mc, int low, int high)
+{
+	if (valid != 1)
+		return -ENODATA;
+	if (low >= high)
+		return -EINVAL;
+	return mc < low || mc > high ? -ERANGE : 0;
+}
+
 enum pulse_role { PULSE_UNATTACHED, PULSE_DEVICE, PULSE_HOST };
 
 /* Validate board evidence only. GPIO number is not a Linux virtual IRQ. */

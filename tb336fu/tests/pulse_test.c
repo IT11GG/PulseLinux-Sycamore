@@ -64,7 +64,21 @@ static void fault_vectors(struct kunit *test)
 	KUNIT_EXPECT_EQ(test, s.watchdog, 1U);
 }
 
+static void bad_inputs(struct kunit *test)
+{
+	KUNIT_EXPECT_EQ(test, pulse_sample(2, -ENXIO), -ENXIO);
+	KUNIT_EXPECT_EQ(test, pulse_sample(4, -ETIMEDOUT), -ETIMEDOUT);
+	KUNIT_EXPECT_EQ(test, pulse_sample(8, 256), -ERANGE);
+	KUNIT_EXPECT_EQ(test, pulse_sample(9, 0), -EINVAL);
+	KUNIT_EXPECT_EQ(test, pulse_identity(0, 0), -ENODEV);
+	KUNIT_EXPECT_EQ(test, pulse_identity(1, 255), -EOPNOTSUPP);
+	KUNIT_EXPECT_EQ(test, pulse_temperature(0, 0, -1, 1), -ENODATA);
+	KUNIT_EXPECT_EQ(test, pulse_temperature(1, 2, -1, 1), -ERANGE);
+	KUNIT_EXPECT_EQ(test, pulse_temperature(1, 1, -1, 1), 0);
+}
+
 static struct kunit_case cases[] = {
+	KUNIT_CASE(bad_inputs),
 	KUNIT_CASE(fault_vectors),
 	KUNIT_CASE(current_table), KUNIT_CASE(limits), KUNIT_CASE(tcpc_policy), {}
 };

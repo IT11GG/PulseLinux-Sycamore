@@ -31,5 +31,19 @@ int main(void)
 					int ret = pulse_upm_check(a, g, role, mask & 1, mask & 2);
 					assert((ret == 0) == (a == 96 && g == 12 && role < 2 && !mask));
 				}
+	for (int i = 0; i <= 255; ++i) {
+		assert(pulse_sample(2,i) == pulse_ichg_ua(i & 63));
+		assert(pulse_sample(4,i) == pulse_vreg_uv(i >> 3));
+		assert(pulse_sample(8,i) == ((i >> 3) & 3));
+		assert(pulse_identity(1,i) == -EOPNOTSUPP);
+	}
+	assert(pulse_identity(0,0) == -ENODEV);
+	assert(pulse_identity(1,-EIO) == -EIO);
+	assert(pulse_sample(8,-ENXIO) == -ENXIO);
+	assert(pulse_sample(4,INT_MAX) == -ERANGE);
+	assert(pulse_temperature(1,0,3,2) == -EINVAL);
+	assert(pulse_temperature(1,INT_MIN,-1,1) == -ERANGE);
+	assert(pulse_temperature(1,INT_MAX,-1,1) == -ERANGE);
+	puts("PASS: transport, revision and temperature errors");
 	puts("PASS: 256 field inputs, inverse mapping, range checks, 524288 UPM policy inputs");
 }

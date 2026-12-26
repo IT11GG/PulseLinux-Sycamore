@@ -13,7 +13,7 @@ static int upm_probe(struct i2c_client *client)
 	/* GPIO12 must be validated from the board description, not client->irq.
 	 * Even a plausible IRQ and address do not establish TCPCI compatibility.
 	 */
-	return -EOPNOTSUPP;
+	return pulse_identity(1, -EOPNOTSUPP);
 }
 
 static struct i2c_driver upm_guard = {

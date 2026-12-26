@@ -2,6 +2,7 @@
 /* Offline build only. No OF alias, address scan, IRQ or control operations. */
 #include <linux/i2c.h>
 #include <linux/module.h>
+#include <linux/property.h>
 #include <linux/power_supply.h>
 #include "sycamore.h"
 
@@ -19,10 +20,10 @@ static int sgm_get(struct power_supply *psy, enum power_supply_property prop,
 
 	switch (prop) {
 	case POWER_SUPPLY_PROP_STATUS:
-		val = i2c_smbus_read_byte_data(client, 0x08);
+		val = pulse_sample(8, i2c_smbus_read_byte_data(client, 0x08));
 		if (val < 0)
 			return val;
-		switch ((val >> 3) & 3) {
+		switch (val) {
 		case 0:
 			result->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
 			break;
@@ -35,16 +36,16 @@ static int sgm_get(struct power_supply *psy, enum power_supply_property prop,
 		}
 		break;
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
-		val = i2c_smbus_read_byte_data(client, 0x02);
+		val = pulse_sample(2, i2c_smbus_read_byte_data(client, 0x02));
 		if (val < 0)
 			return val;
-		result->intval = pulse_ichg_ua(val & 0x3f);
+		result->intval = val;
 		break;
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
-		val = i2c_smbus_read_byte_data(client, 0x04);
+		val = pulse_sample(4, i2c_smbus_read_byte_data(client, 0x04));
 		if (val < 0)
 			return val;
-		result->intval = pulse_vreg_uv(val >> 3);
+		result->intval = val;
 		break;
 	default:
 		return -EINVAL;
@@ -60,6 +61,9 @@ static int sgm_probe(struct i2c_client *client)
 
 	if (client->addr != 0x1a || (client->flags & I2C_CLIENT_TEN))
 		return -ENODEV;
+	/* No approved identity source yet. Fail before bus access. */
+	if (!device_get_match_data(dev))
+		return -EOPNOTSUPP;
 	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_READ_BYTE_DATA))
 		return -EOPNOTSUPP;
 	desc = devm_kzalloc(dev, sizeof(*desc), GFP_KERNEL);
