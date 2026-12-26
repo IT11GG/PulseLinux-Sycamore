@@ -231,6 +231,18 @@ index ebc4e65..33302e2 100644
  #endif /* ENTRY_OF */
  
  /* This macro align the input value to the DW boundary.
+diff --git a/wlan-adaptor/wmt_cdev_wifi.c b/wlan-adaptor/wmt_cdev_wifi.c
+index 86c375b..b8414e0 100644
+--- a/wlan-adaptor/wmt_cdev_wifi.c
++++ b/wlan-adaptor/wmt_cdev_wifi.c
+@@ -35,6 +35,7 @@
+ #include "wmt_exp.h"
+ #include "stp_exp.h"
+ #endif
++MODULE_DESCRIPTION("MediaTek WMT Wi-Fi character device adapter");
+ MODULE_LICENSE("Dual BSD/GPL");
+ 
+ #define WIFI_DRIVER_NAME "mtk_wmt_wifi_chrdev"
 diff --git a/wmt/common_main/linux/stp_uart.c b/wmt/common_main/linux/stp_uart.c
 index 94b0bfb..e85b656 100644
 --- a/wmt/common_main/linux/stp_uart.c
