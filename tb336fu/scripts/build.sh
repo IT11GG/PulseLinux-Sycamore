@@ -32,7 +32,7 @@ if [[ $RADIO == 1 ]]; then
         run radio-fetch bash ../connsys/fetch-base.sh "$W/radio"
     fi
     test "$(git -C "$W/radio" rev-parse HEAD^{tree})" = 09a806bc6e0ea3238a65837e88fbf3f9cac330e3
-    export RADIO_DIR="$W/phase2b/clean"
+    export RADIO_DIR="$W/phase2c/clean"
     if [[ ! -d $RADIO_DIR ]]; then
         git clone -q "$W/radio" "$RADIO_DIR"
     fi

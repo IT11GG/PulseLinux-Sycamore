@@ -1,3 +1,49 @@
+diff --git a/gen4m/common/wlan_lib.c b/gen4m/common/wlan_lib.c
+index 209bdce..353c2b5 100644
+--- a/gen4m/common/wlan_lib.c
++++ b/gen4m/common/wlan_lib.c
+@@ -1594,13 +1594,13 @@ uint32_t wlanAdapterStart(struct ADAPTER *prAdapter,
+ 			case SET_CHIP_ECO_INFO_FAIL:
+ 				fw_log_deinit(prAdapter);
+ 				halHifSwInfoUnInit(prAdapter->prGlueInfo);
+-			/* fallthrough */
++			fallthrough;
+ 			case INIT_HIFINFO_FAIL:
+ 				nicRxUninitialize(prAdapter);
+ 				nicTxRelease(prAdapter, FALSE);
+ 				/* System Service Uninitialization */
+ 				nicUninitSystemService(prAdapter);
+-			/* fallthrough */
++			fallthrough;
+ 			case INIT_ADAPTER_FAIL:
+ 			/* fallthrough */
+ 			case DRIVER_OWN_FAIL:
+@@ -9687,7 +9687,7 @@ textresume:
+ 					x++;
+ 					continue;
+ 				}
+-				/* fallthrough */
++				fallthrough;
+ 			case '\n':
+ 				/* \ <lf> -> line continuation */
+ 				x++;
+diff --git a/gen4m/common/wlan_oid.c b/gen4m/common/wlan_oid.c
+index 474bdec..22dfd7a 100644
+--- a/gen4m/common/wlan_oid.c
++++ b/gen4m/common/wlan_oid.c
+@@ -8629,10 +8629,10 @@ wlanoidSetAcpiDevicePowerState(struct ADAPTER *
+ 		break;
+ 	case ParamDeviceStateD1:
+ 		DBGLOG(REQ, INFO, "Set Power State: D1\n");
+-		/* fallthrough */
++		fallthrough;
+ 	case ParamDeviceStateD2:
+ 		DBGLOG(REQ, INFO, "Set Power State: D2\n");
+-		/* fallthrough */
++		fallthrough;
+ 	case ParamDeviceStateD3:
+ 		DBGLOG(REQ, INFO, "Set Power State: D3\n");
+ 		fgRetValue = nicpmSetAcpiPowerD3(prAdapter);
 diff --git a/gen4m/include/nic/mac.h b/gen4m/include/nic/mac.h
 index 101cf5f..6cf30b7 100644
 --- a/gen4m/include/nic/mac.h
@@ -24,10 +70,41 @@ index c4dfc2d..8a17a2b 100644
  };
  
  struct SW_RFB {
+diff --git a/gen4m/mgmt/ais_fsm.c b/gen4m/mgmt/ais_fsm.c
+index 094c5c7..d526581 100644
+--- a/gen4m/mgmt/ais_fsm.c
++++ b/gen4m/mgmt/ais_fsm.c
+@@ -3748,7 +3748,7 @@ void aisFsmStateAbort(struct ADAPTER *prAdapter,
+ 
+ 	case AIS_STATE_ONLINE_SCAN:
+ 		fgIsCheckConnected = TRUE;
+-		/* fallthrough */
++		fallthrough;
+ 	case AIS_STATE_SCAN:
+ 		/* Do abort SCAN */
+ 		aisFsmStateAbort_SCAN(prAdapter, ucBssIndex);
 diff --git a/gen4m/mgmt/p2p_func.c b/gen4m/mgmt/p2p_func.c
-index e81d6d8..2a82214 100644
+index e81d6d8..8132657 100644
 --- a/gen4m/mgmt/p2p_func.c
 +++ b/gen4m/mgmt/p2p_func.c
+@@ -313,7 +313,7 @@ void p2pFuncRequestScan(struct ADAPTER *prAdapter,
+ 				prScanReqV2->ucChannelListNum =
+ 					prScanReqInfo->ucNumChannelList;
+ 			}
+-			/* fallthrough */
++			fallthrough;
+ 		case SCAN_CHANNEL_FULL:
+ 			/* fallthrough */
+ 		case SCAN_CHANNEL_2G4:
+@@ -2060,7 +2060,7 @@ p2pFuncSwitchOPMode(struct ADAPTER *prAdapter,
+ 			case OP_MODE_INFRASTRUCTURE:
+ 				DBGLOG(P2P, TRACE,
+ 					"p2pFuncSwitchOPMode: Switch to Client.\n");
+-				/* fall through */
++				fallthrough;
+ 			case OP_MODE_ACCESS_POINT:
+ 				/* Change interface address. */
+ 				if (eOpMode == OP_MODE_ACCESS_POINT) {
 @@ -4419,7 +4419,7 @@ void p2pFuncValidateRxActionFrame(struct ADAPTER *prAdapter,
  			break;
  
@@ -37,10 +114,50 @@ index e81d6d8..2a82214 100644
  		DBGLOG(P2P, TRACE, "Action: oui: 0x%x, type: 0x%x\n",
  			u4Oui, ucOuiType);
  
+@@ -4456,7 +4456,7 @@ void p2pFuncValidateRxActionFrame(struct ADAPTER *prAdapter,
+ 				return;
+ 			}
+ 		}
+-		/* Fall through */
++		fallthrough;
+ 	default:
+ 		break;
+ 	}
+diff --git a/gen4m/mgmt/scan.c b/gen4m/mgmt/scan.c
+index f80aa3f..59db9e4 100644
+--- a/gen4m/mgmt/scan.c
++++ b/gen4m/mgmt/scan.c
+@@ -795,7 +795,7 @@ scanSearchExistingBssDescWithSsid(struct ADAPTER *prAdapter,
+ 	switch (eBSSType) {
+ 	case BSS_TYPE_P2P_DEVICE:
+ 		fgCheckSsid = FALSE;
+-		/* fall through */
++		fallthrough;
+ 	case BSS_TYPE_INFRASTRUCTURE:
+ 		/* fall through */
+ 	case BSS_TYPE_BOW_DEVICE:
 diff --git a/gen4m/mgmt/stats.c b/gen4m/mgmt/stats.c
-index 116d56f..4615905 100644
+index 116d56f..6623db5 100644
 --- a/gen4m/mgmt/stats.c
 +++ b/gen4m/mgmt/stats.c
+@@ -193,7 +193,7 @@ void StatsEnvRxTime2Host(struct ADAPTER *prAdapter,
+ 		u2UdpDstPort = (pucEth[22] << 8) | pucEth[23];
+ 		if (g_u2RxUdpPort && (u2UdpSrcPort != g_u2RxUdpPort))
+ 			break;
+-		/* fallthrough */
++		fallthrough;
+ 	case IP_PRO_ICMP:
+ 		u4TotalRx++;
+ 		if (g_u4RxDelayThreshold && (u4Delay <= g_u4RxDelayThreshold)) {
+@@ -293,7 +293,7 @@ void StatsEnvTxTime2Hif(struct ADAPTER *prAdapter,
+ 		u2UdpSrcPort = (pucEthBody[20] << 8) | pucEthBody[21];
+ 		if (g_u2TxUdpPort && (u2UdpDstPort != g_u2TxUdpPort))
+ 			break;
+-		/* fallthrough */
++		fallthrough;
+ 	case IP_PRO_ICMP:
+ 		u4TotalTx++;
+ 		if (g_u4TxDelayThreshold
 @@ -357,90 +357,20 @@ void statsParseUDPInfo(void *pvPacket, uint8_t *pucEthBody,
  	/* the number of DHCP packets is seldom so we print log here */
  	uint8_t *pucUdp = &pucEthBody[20];
@@ -154,6 +271,89 @@ index 2220e91..8e10be5 100644
  	u2PRXVCnt = RX_RPT_GET_RXV_PRXV_BYTE_COUNT(prRxRpt);
  	u4RxvOfst = (RX_RPT_HDR_LEN + RX_RPT_USER_INFO_LEN
  		+ RX_RPT_BLK_HDR_LEN) << 2;
+diff --git a/gen4m/os/linux/gl_init.c b/gen4m/os/linux/gl_init.c
+index f0ebde2..431ddf6 100644
+--- a/gen4m/os/linux/gl_init.c
++++ b/gen4m/os/linux/gl_init.c
+@@ -6977,25 +6977,25 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
+ 			wlanNetUnregister(prWdev);
+ 			/* Unregister notifier callback */
+ 			wlanUnregisterInetAddrNotifier();
+-			/* fallthrough */
++			fallthrough;
+ 		case NET_REGISTER_FAIL:
+ 			set_bit(GLUE_FLAG_HALT_BIT, &prGlueInfo->ulFlag);
+ #if CFG_SUPPORT_MULTITHREAD
+ 			wake_up_interruptible(&prGlueInfo->waitq_hif);
+-			wait_for_completion_interruptible(
++			wait_for_completion(
+ 				&prGlueInfo->rHifHaltComp);
+ 			wake_up_interruptible(&prGlueInfo->waitq_rx);
+-			wait_for_completion_interruptible(
++			wait_for_completion(
+ 				&prGlueInfo->rRxHaltComp);
+ #endif
+ 			/* wake up main thread */
+ 			wake_up_interruptible(&prGlueInfo->waitq);
+ 			/* wait main thread stops */
+-			wait_for_completion_interruptible(
++			wait_for_completion(
+ 							&prGlueInfo->rHaltComp);
+ 			wlanAdapterStop(prAdapter, FALSE);
+ 			kalWlanUeventDeinit(prGlueInfo);
+-		/* fallthrough */
++		fallthrough;
+ 		case ADAPTER_START_FAIL:
+ 			/*reset NVRAM State to ready for the next wifi-on*/
+ 			if (g_NvramFsm == NVRAM_STATE_SEND_TO_FW)
+@@ -7003,12 +7003,13 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
+ 			glBusFreeIrq(prWdev->netdev,
+ 				*((struct GLUE_INFO **)
+ 						netdev_priv(prWdev->netdev)));
+-		/* fallthrough */
++		fallthrough;
+ 		case BUS_SET_IRQ_FAIL:
+ 			glTxRxUninit(prGlueInfo);
+-			if (prChipInfo && prChipInfo->fw_dl_ops->mcu_deinit)
++			if (prChipInfo && prChipInfo->fw_dl_ops &&
++			    prChipInfo->fw_dl_ops->mcu_deinit)
+ 				prChipInfo->fw_dl_ops->mcu_deinit(prAdapter);
+-		/* fallthrough */
++		fallthrough;
+ 		case ROM_DL_FAIL:
+ 			wlanWakeLockUninit(prGlueInfo);
+ 			wlanNetDestroy(prWdev);
+@@ -7017,7 +7018,7 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
+ 			 */
+ 			/* Set NULL value for local prAdapter as well */
+ 			prAdapter = NULL;
+-		/* fallthrough */
++		fallthrough;
+ 		case NET_CREATE_FAIL:
+ 		/* fallthrough */
+ 		case BUS_INIT_FAIL:
+diff --git a/gen4m/os/linux/gl_p2p_cfg80211.c b/gen4m/os/linux/gl_p2p_cfg80211.c
+index 8492428..39b350a 100644
+--- a/gen4m/os/linux/gl_p2p_cfg80211.c
++++ b/gen4m/os/linux/gl_p2p_cfg80211.c
+@@ -3494,7 +3494,7 @@ mtk_p2p_cfg80211_change_iface(struct wiphy *wiphy,
+ 			DBGLOG(P2P, TRACE, "NL80211_IFTYPE_P2P_CLIENT.\n");
+ 			prSwitchModeMsg->eIftype = IFTYPE_P2P_CLIENT;
+ 			/* This case need to fall through */
+-			/* fallthrough */
++			fallthrough;
+ 		case NL80211_IFTYPE_STATION:
+ 			if (type == NL80211_IFTYPE_STATION) {
+ 				DBGLOG(P2P, TRACE, "NL80211_IFTYPE_STATION.\n");
+@@ -3508,7 +3508,7 @@ mtk_p2p_cfg80211_change_iface(struct wiphy *wiphy,
+ 			kalP2PSetRole(prGlueInfo, 2, ucRoleIdx);
+ 			prSwitchModeMsg->eIftype = IFTYPE_AP;
+ 			/* This case need to fall through */
+-			/* fallthrough */
++			fallthrough;
+ 		case NL80211_IFTYPE_P2P_GO:
+ 			if (type == NL80211_IFTYPE_P2P_GO) {
+ 				DBGLOG(P2P, TRACE,
 diff --git a/gen4m/os/linux/gl_wext.c b/gen4m/os/linux/gl_wext.c
 index 19a5bfd..b747543 100755
 --- a/gen4m/os/linux/gl_wext.c
@@ -218,6 +418,292 @@ index 19a5bfd..b747543 100755
  		    prBss->u4IELength - sizeof(struct PARAM_FIXED_IEs),
  		    (uint8_t **) &prDesiredIE)) {
  
+diff --git a/gen4m/os/linux/gl_wext_priv.c b/gen4m/os/linux/gl_wext_priv.c
+index 3c467e4..fe4784a 100755
+--- a/gen4m/os/linux/gl_wext_priv.c
++++ b/gen4m/os/linux/gl_wext_priv.c
+@@ -187,7 +187,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		OID_802_3_CURRENT_ADDRESS,
+ 		DISP_STRING("OID_802_3_CURRENT_ADDRESS"),
+ 		TRUE, TRUE, ENUM_OID_DRIVER_CORE, 6,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryCurrentAddr,
++		wlanoidQueryCurrentAddr,
+ 		NULL
+ 	},
+ 
+@@ -201,7 +201,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_802_11_SUPPORTED_RATES"),
+ 		TRUE, FALSE, ENUM_OID_DRIVER_CORE,
+ 		(sizeof(uint8_t) * PARAM_MAX_LEN_RATES_EX),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQuerySupportedRates,
++		wlanoidQuerySupportedRates,
+ 		NULL
+ 	}
+ 	,
+@@ -219,7 +219,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		TRUE, FALSE, ENUM_OID_GLUE_EXTENSION,
+ 		sizeof(enum PARAM_DEVICE_POWER_STATE),
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) reqExtSetAcpiDevicePowerState
++		.pfGlueSetHandler = reqExtSetAcpiDevicePowerState
+ 	}
+ 	,
+ 
+@@ -228,7 +228,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		OID_CUSTOM_OID_INTERFACE_VERSION,
+ 		DISP_STRING("OID_CUSTOM_OID_INTERFACE_VERSION"),
+ 		TRUE, FALSE, ENUM_OID_DRIVER_CORE, 4,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryOidInterfaceVersion,
++		wlanoidQueryOidInterfaceVersion,
+ 		NULL
+ 	}
+ 	,
+@@ -237,16 +237,16 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_MCR_RW"),
+ 		TRUE, TRUE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_CUSTOM_MCR_RW_STRUCT),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryMcrRead,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetMcrWrite}
++		wlanoidQueryMcrRead,
++		wlanoidSetMcrWrite}
+ 	,
+ 	{
+ 		OID_CUSTOM_EEPROM_RW,
+ 		DISP_STRING("OID_CUSTOM_EEPROM_RW"),
+ 		TRUE, TRUE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_CUSTOM_EEPROM_RW_STRUCT),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryEepromRead,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetEepromWrite
++		wlanoidQueryEepromRead,
++		wlanoidSetEepromWrite
+ 	}
+ 	,
+ 	{
+@@ -254,8 +254,8 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_SW_CTRL"),
+ 		TRUE, TRUE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_CUSTOM_SW_CTRL_STRUCT),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQuerySwCtrlRead,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetSwCtrlWrite
++		wlanoidQuerySwCtrlRead,
++		wlanoidSetSwCtrlWrite
+ 	}
+ 	,
+ 	{
+@@ -263,7 +263,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_TEST_MODE"),
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, 0,
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidRftestSetTestMode
++		wlanoidRftestSetTestMode
+ 	}
+ 	,
+ 	{
+@@ -271,7 +271,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_ABORT_TEST_MODE"),
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, 0,
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidRftestSetAbortTestMode
++		wlanoidRftestSetAbortTestMode
+ 	}
+ 	,
+ 	{
+@@ -284,8 +284,8 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		 * sizeof(PARAM_MTK_WIFI_TEST_STRUCT_T),
+ 		 */
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, 0,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidRftestQueryAutoTest,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidRftestSetAutoTest
++		wlanoidRftestQueryAutoTest,
++		wlanoidRftestSetAutoTest
+ 	}
+ 	,
+ 	{
+@@ -293,7 +293,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_TEST_ICAP_MODE"),
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, 0,
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidRftestSetTestIcapMode
++		wlanoidRftestSetTestIcapMode
+ 	}
+ 	,
+ 	/* OID_CUSTOM_EMULATION_VERSION_CONTROL */
+@@ -304,8 +304,8 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		OID_CUSTOM_BWCS_CMD,
+ 		DISP_STRING("OID_CUSTOM_BWCS_CMD"),
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, sizeof(struct PTA_IPC),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryBT,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetBT
++		wlanoidQueryBT,
++		wlanoidSetBT
+ 	}
+ 	,
+ #endif
+@@ -314,15 +314,15 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_MTK_NVRAM_RW"),
+ 		TRUE, TRUE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_CUSTOM_EEPROM_RW_STRUCT),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryNvramRead,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetNvramWrite}
++		wlanoidQueryNvramRead,
++		wlanoidSetNvramWrite}
+ 	,
+ 	{
+ 		OID_CUSTOM_CFG_SRC_TYPE,
+ 		DISP_STRING("OID_CUSTOM_CFG_SRC_TYPE"),
+ 		TRUE, FALSE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(enum ENUM_CFG_SRC_TYPE),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryCfgSrcType,
++		wlanoidQueryCfgSrcType,
+ 		NULL
+ 	}
+ 	,
+@@ -331,7 +331,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_EEPROM_TYPE"),
+ 		TRUE, FALSE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(enum ENUM_EEPROM_TYPE),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryEepromType,
++		wlanoidQueryEepromType,
+ 		NULL
+ 	}
+ 	,
+@@ -341,7 +341,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_802_11_WAPI_MODE"),
+ 		FALSE, TRUE, ENUM_OID_DRIVER_CORE, 4,
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetWapiMode
++		wlanoidSetWapiMode
+ 	}
+ 	,
+ 	{
+@@ -349,7 +349,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_802_11_WAPI_ASSOC_INFO"),
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, 0,
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetWapiAssocInfo
++		wlanoidSetWapiAssocInfo
+ 	}
+ 	,
+ 	{
+@@ -358,7 +358,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_WPI_KEY),
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetWapiKey
++		wlanoidSetWapiKey
+ 	}
+ 	,
+ #endif
+@@ -369,7 +369,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_CUSTOM_LOWLATENCY_MODE"),
+ 		FALSE, FALSE, ENUM_OID_DRIVER_CORE, sizeof(uint32_t) * 7,
+ 		NULL,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetLowLatencyMode
++		wlanoidSetLowLatencyMode
+ 	}
+ 	,
+ #endif /* CFG_SUPPORT_LOWLATENCY_MODE */
+@@ -378,7 +378,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_IPC_WIFI_LOG_UI"),
+ 		TRUE, FALSE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_WIFI_LOG_LEVEL_UI),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryWifiLogLevelSupport,
++		wlanoidQueryWifiLogLevelSupport,
+ 		NULL
+ 	}
+ 	,
+@@ -387,8 +387,8 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 		DISP_STRING("OID_IPC_WIFI_LOG_LEVEL"),
+ 		TRUE, FALSE, ENUM_OID_DRIVER_CORE,
+ 		sizeof(struct PARAM_WIFI_LOG_LEVEL),
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryWifiLogLevel,
+-		(PFN_OID_HANDLER_FUNC_REQ) wlanoidSetWifiLogLevel
++		wlanoidQueryWifiLogLevel,
++		wlanoidSetWifiLogLevel
+ 	}
+ 	,
+ #if CFG_SUPPORT_ANT_SWAP
+@@ -396,7 +396,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
+ 	OID_CUSTOM_QUERY_ANT_SWAP_CAPABILITY,	/* 0xFFA0CD00 */
+ 	DISP_STRING("OID_CUSTOM_QUERY_ANT_SWAP_CAPABILITY"),
+ 	TRUE, FALSE, ENUM_OID_DRIVER_CORE, sizeof(uint32_t),
+-	(PFN_OID_HANDLER_FUNC_REQ) wlanoidQueryAntennaSwap,
++	wlanoidQueryAntennaSwap,
+ 	NULL
+ 	}
+ 	,
+@@ -2238,7 +2238,9 @@ priv_set_ndis(struct net_device *prNetDev,
+ 		return -EOPNOTSUPP;
+ 	}
+ 
+-	if (prWlanReqEntry->pfOidSetHandler == NULL) {
++	if (prWlanReqEntry->eOidMethod == ENUM_OID_DRIVER_CORE ?
++	    !prWlanReqEntry->pfOidSetHandler :
++	    !prWlanReqEntry->pfGlueSetHandler) {
+ 		/* WARNLOG(
+ 		 *         ("Set %s: Null set handler\n",
+ 		 *         prWlanReqEntry->pucOidName));
+@@ -2266,13 +2268,13 @@ priv_set_ndis(struct net_device *prNetDev,
+ 
+ 	if (prWlanReqEntry->eOidMethod == ENUM_OID_GLUE_ONLY) {
+ 		/* GLUE sw info only */
+-		status = prWlanReqEntry->pfOidSetHandler(prGlueInfo,
++		status = prWlanReqEntry->pfGlueSetHandler(prGlueInfo,
+ 				prNdisReq->ndisOidContent,
+ 				prNdisReq->inNdisOidlength, &u4SetInfoLen);
+ 	} else if (prWlanReqEntry->eOidMethod ==
+ 		   ENUM_OID_GLUE_EXTENSION) {
+ 		/* multiple sw operations */
+-		status = prWlanReqEntry->pfOidSetHandler(prGlueInfo,
++		status = prWlanReqEntry->pfGlueSetHandler(prGlueInfo,
+ 				prNdisReq->ndisOidContent,
+ 				prNdisReq->inNdisOidlength, &u4SetInfoLen);
+ 	} else if (prWlanReqEntry->eOidMethod ==
+@@ -2280,7 +2282,7 @@ priv_set_ndis(struct net_device *prNetDev,
+ 		/* driver core */
+ 
+ 		status = kalIoctl(prGlueInfo,
+-			(PFN_OID_HANDLER_FUNC) prWlanReqEntry->pfOidSetHandler,
++			prWlanReqEntry->pfOidSetHandler,
+ 			prNdisReq->ndisOidContent,
+ 			prNdisReq->inNdisOidlength, &u4SetInfoLen);
+ 	} else {
+@@ -2375,7 +2377,9 @@ priv_get_ndis(struct net_device *prNetDev,
+ 		return -EOPNOTSUPP;
+ 	}
+ 
+-	if (prWlanReqEntry->pfOidQueryHandler == NULL) {
++	if (prWlanReqEntry->eOidMethod == ENUM_OID_DRIVER_CORE ?
++	    !prWlanReqEntry->pfOidQueryHandler :
++	    !prWlanReqEntry->pfGlueQueryHandler) {
+ 		/* WARNLOG(
+ 		 *         ("Query %s: Null query handler\n",
+ 		 *         prWlanReqEntry->pucOidName));
+@@ -2408,13 +2412,13 @@ priv_get_ndis(struct net_device *prNetDev,
+ 
+ 	if (prWlanReqEntry->eOidMethod == ENUM_OID_GLUE_ONLY) {
+ 		/* GLUE sw info only */
+-		status = prWlanReqEntry->pfOidQueryHandler(prGlueInfo,
++		status = prWlanReqEntry->pfGlueQueryHandler(prGlueInfo,
+ 				prNdisReq->ndisOidContent,
+ 				prNdisReq->inNdisOidlength, &u4BufLen);
+ 	} else if (prWlanReqEntry->eOidMethod ==
+ 		   ENUM_OID_GLUE_EXTENSION) {
+ 		/* multiple sw operations */
+-		status = prWlanReqEntry->pfOidQueryHandler(prGlueInfo,
++		status = prWlanReqEntry->pfGlueQueryHandler(prGlueInfo,
+ 				prNdisReq->ndisOidContent,
+ 				prNdisReq->inNdisOidlength, &u4BufLen);
+ 	} else if (prWlanReqEntry->eOidMethod ==
+@@ -2422,7 +2426,7 @@ priv_get_ndis(struct net_device *prNetDev,
+ 		/* driver core */
+ 
+ 		status = kalIoctl(prGlueInfo,
+-		    (PFN_OID_HANDLER_FUNC)prWlanReqEntry->pfOidQueryHandler,
++		    prWlanReqEntry->pfOidQueryHandler,
+ 		    prNdisReq->ndisOidContent, prNdisReq->inNdisOidlength,
+ 		    &u4BufLen);
+ 	} else {
 diff --git a/gen4m/os/linux/include/gl_typedef.h b/gen4m/os/linux/include/gl_typedef.h
 index ebc4e65..33302e2 100644
 --- a/gen4m/os/linux/include/gl_typedef.h
@@ -231,6 +717,35 @@ index ebc4e65..33302e2 100644
  #endif /* ENTRY_OF */
  
  /* This macro align the input value to the DW boundary.
+diff --git a/gen4m/os/linux/include/gl_wext_priv.h b/gen4m/os/linux/include/gl_wext_priv.h
+index 99b6e84..30c7c9b 100755
+--- a/gen4m/os/linux/include/gl_wext_priv.h
++++ b/gen4m/os/linux/include/gl_wext_priv.h
+@@ -352,8 +352,10 @@ extern struct sock *nl_sk;
+ 	(EV_WLAN_MULTIAP_START + 0x0f)
+ #endif /*CFG_AP_80211KVR_INTERFACE*/
+ 
++struct ADAPTER;
++typedef uint32_t (*pulse_core_oid_t)(struct ADAPTER *, void *, uint32_t, uint32_t *);
+ typedef uint32_t(*PFN_OID_HANDLER_FUNC_REQ) (
+-	void *prAdapter,
++	struct GLUE_INFO *prGlueInfo,
+ 	void *pvBuf, uint32_t u4BufLen,
+ 	uint32_t *pu4OutInfoLen);
+ 
+@@ -371,8 +373,10 @@ struct WLAN_REQ_ENTRY {
+ 	u_int8_t fgSetBufLenChecking;
+ 	enum ENUM_OID_METHOD eOidMethod;
+ 	uint32_t u4InfoBufLen;
+-	PFN_OID_HANDLER_FUNC_REQ pfOidQueryHandler; /* PFN_OID_HANDLER_FUNC */
+-	PFN_OID_HANDLER_FUNC_REQ pfOidSetHandler; /* PFN_OID_HANDLER_FUNC */
++	pulse_core_oid_t pfOidQueryHandler;
++	pulse_core_oid_t pfOidSetHandler;
++	PFN_OID_HANDLER_FUNC_REQ pfGlueQueryHandler;
++	PFN_OID_HANDLER_FUNC_REQ pfGlueSetHandler;
+ };
+ 
+ struct NDIS_TRANSPORT_STRUCT {
 diff --git a/wlan-adaptor/wmt_cdev_wifi.c b/wlan-adaptor/wmt_cdev_wifi.c
 index 86c375b..b8414e0 100644
 --- a/wlan-adaptor/wmt_cdev_wifi.c
