@@ -1,0 +1,31 @@
+kernel 5410824 3ba799219013737cd98acc809ee7d528fa03acd28df8472f36cc662d87747722
+text_offset 0 image_size 5832704 reserve_min 5832704
+dtb 31213 84b87010db49b9272f50318febacc8ebc499ebbaf9f7b4b1290fce61c11b0ce0
+FDT totalsize 31213
+initramfs 1006386 70791d4de60c426268bda88ff1a5328a8eb620bc64854be520799bdf476db366
+loader absent, relocation/stack/heap and decompression workspace unknown
+CONFIG_ARM64=y
+CONFIG_BLK_DEV_INITRD=y
+# CONFIG_PM is not set
+# CONFIG_NET is not set
+# CONFIG_SCSI is not set
+# CONFIG_THERMAL is not set
+# CONFIG_WATCHDOG is not set
+# CONFIG_REGULATOR is not set
+# CONFIG_DRM is not set
+# CONFIG_USB_SUPPORT is not set
+# CONFIG_MMC is not set
+CONFIG_DUMMY_CONSOLE=y
+SERIAL_8250_MT6577 absent
+/soc/thermal-sensor@10315000 disabled
+/soc/thermal-sensor@10316000 disabled
+/soc/spi@11013000/touchscreen@0 disabled
+/soc/mmc@11230000 disabled
+/soc/mmc@11240000 disabled
+/soc/ufshci@112b0000 disabled
+/soc/gpu@13000000 disabled
+/soc/dsi@14017000/panel@0 disabled
+/soc/watchdog@1c007000 default
+/soc/spmi@1c804000/pmic@3 disabled
+/soc/spmi@1c804000/pmic@4 disabled
+28:    while :; do sleep 60; done
