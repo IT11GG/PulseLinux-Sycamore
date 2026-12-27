@@ -8,15 +8,21 @@ stock=json.loads((root/'stock.json').read_text())
 actual=json.loads((root/'memory.json').read_text())
 def check(ok,reason):
     if not ok: raise ValueError(reason)
-def span(start,size,align=4096,bits=64):
+def span(start,size,align=4096,bits=48):
     check(all(type(n) is int for n in (start,size,align,bits)), 'non-integer')
-    check(0<bits<=64 and start>=0 and size>0 and start+size<=1<<bits,'address range')
-    check(align>=4096 and not align&(align-1) and start%align==0 and size%4096==0,'alignment')
+    check(0<bits<=48 and start>=0 and size>0 and start+size<=1<<bits,'address range')
+    check(4096<=align<=1<<bits and not align&(align-1) and start%align==0 and size%4096==0,'alignment')
     return start,start+size
 def disjoint(items):
     ranges=sorted(items)
     for a,b in zip(ranges,ranges[1:]): check(a[1]<=b[0],'overlap')
 def validate(m):
+    check(type(m) is dict,'map')
+    for key in ('verified_banks','usable','reserved','unknown'):
+        check(type(m.get(key)) is list,key)
+        if key!='unknown':
+            check(all(type(r) is list and len(r)==2 for r in m[key]),'record')
+    check(type(m.get('runtime_map_verified')) is bool,'verification')
     banks=[span(*b) for b in m['verified_banks']]
     disjoint(banks)
     zones=[]
@@ -27,6 +33,8 @@ def validate(m):
             zones.append((lo,hi))
     disjoint(zones)
     if m['usable']:
+        check(m['reserved'] and sum(b-a for a,b in zones)==sum(b-a for a,b in banks),
+              'missing carveouts or gaps')
         check(m['runtime_map_verified'] is True and not m['unknown'],'incomplete map')
     return bool(m['usable'])
 def dynamic(d):
@@ -40,7 +48,7 @@ class Memory(unittest.TestCase):
         for r in [(-4096,4096),(0,0),(1,4096),(4096,1),(0,4096,0),(0,4096,12288),
                   (2**64-4096,8192),(2**34,4096,4096,34),(True,4096)]:
             self.assertRaises(ValueError,span,*r)
-        self.assertEqual(span(2**64-4096,4096)[1],2**64)
+        self.assertEqual(span(2**48-4096,4096)[1],2**48)
     def test_collision(self):
         m=dict(actual,verified_banks=[[0,16384]],reserved=[[0,8192]],unknown=[],runtime_map_verified=True)
         for ranges in ([[4096,8192]],[[8192,12288]],[[8192,8192],[12288,4096]]):
@@ -59,13 +67,22 @@ class Memory(unittest.TestCase):
         self.assertRaises(ValueError,dynamic,dict(d,window=[0,4096]))
 
 def layout(model,images):
+    # No trusted live LK/TEE map in this release. JSON cannot attest itself.
+    validate(model)
+    raise ValueError('BLOCKED: runtime reservations and payload extents unauthenticated')
+
+def synthetic_layout(model,images,required):
     check(validate(model),'no verified RAM')
     windows=[span(*b) for b in model['usable']]
     occupied=[]
+    check(type(images) is dict and type(required) is dict and set(required)==set(images),'sizes')
     check(set(images)=={'kernel','initramfs','dtb'},'incomplete payload')
     for name,record in images.items():
-        check(len(record)==2,'use [base, reserved size] in bytes')
+        check(type(record) is list and len(record)==2,'use [base, reserved size] in bytes')
         a,b=span(*record,align=2097152 if name=='kernel' else 4096,bits=48)
+        size=required[name]
+        check(type(size) is int and 0<size<=b-a,'payload does not fit')
+        check(name!='dtb' or size<=2**21,'oversize dtb')
         check(any(lo<=a and b<=hi for lo,hi in windows),'outside approved interval')
         occupied.append((a,b))
     disjoint(occupied)
@@ -83,10 +100,18 @@ class Runtime(unittest.TestCase):
         m=dict(verified_banks=[[0,2**25]],unknown=[],runtime_map_verified=True,
                usable=[[0,2**24]],reserved=[[2**24,2**24]])
         images=dict(kernel=[0,2**21],initramfs=[2**21,4096],dtb=[2**22,4096])
-        self.assertTrue(layout(m,images))
+        sizes=dict(kernel=2**21,initramfs=4096,dtb=4096)
+        self.assertTrue(synthetic_layout(m,images,sizes))
+        self.assertRaises(ValueError,layout,m,images)
+        for key in sizes:
+            for v in [0,-1,None,False,1.5,sizes[key]+1]:
+                self.assertRaises(ValueError,synthetic_layout,m,images,dict(sizes,**{key:v}))
+        for r in [[],[[0,4096,4096,64]],[[2**48,4096]],[[2**48-4096,8192]],
+                  [[2**24,4096]],[[True,4096]],['xx'],None]:
+            self.assertRaises(ValueError,validate,dict(m,reserved=r))
         for k,v in [('kernel',[4096,4096]),('dtb',[2**21,4096]),('initramfs',[2**24,4096])]:
-            self.assertRaises(ValueError,layout,m,dict(images,**{k:v}))
-        self.assertRaises(ValueError,layout,dict(m,unknown=['TEE']),images)
+            self.assertRaises(ValueError,synthetic_layout,m,dict(images,**{k:v}),sizes)
+        self.assertRaises(ValueError,synthetic_layout,dict(m,unknown=['TEE']),images,sizes)
 
 
 def zone_spans(data):
@@ -116,7 +141,8 @@ class Zones(unittest.TestCase):
 
 if __name__=='__main__':
     if len(sys.argv)>1:
-        print('usable declared:',validate(json.loads(Path(sys.argv[1]).read_text())))
+        try: layout(json.loads(Path(sys.argv[1]).read_text()),{})
+        except ValueError as e: sys.exit(str(e))
     else:
         print('NO BOOT: zero verified usable regions. Unplaced:',actual['unknown'])
         unittest.main(verbosity=2)
