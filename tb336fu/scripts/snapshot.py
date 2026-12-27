@@ -7,7 +7,12 @@ roots=['kernel','phase2b','phase2c','tb336fu_minimal','tb336fu_development',
 top=Path(__file__).resolve().parents[1]
 def inventory():
     yield ['RADIO',os.environ['RADIO']]
-    for key,root in [(r,w/r) for r in roots]+[('inputs',top),('venv',(w/'env').resolve())]:
+    for folder in ['scripts','tests','config','hardware','dt','src','initramfs']:
+        for path in sorted((top/folder).rglob('*')):
+            if path.is_file() and '__pycache__' not in path.parts:
+                yield [str(path.relative_to(top)),hashlib.sha256(path.read_bytes()).hexdigest()]
+    yield ['requirements.txt',hashlib.sha256((top/'requirements.txt').read_bytes()).hexdigest()]
+    for key,root in [(r,w/r) for r in roots]+[('venv',(w/'env').resolve())]:
         if root.is_symlink():
             yield [key,'link',os.readlink(root)]
             continue

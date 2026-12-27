@@ -1,0 +1,20 @@
+name: TB336FU ARM64 build
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /tb336fu/
+      - run: bash tb336fu/scripts/setup.sh
+      - name: Cross-compile, validate DT and modules, boot QEMU, run KUnit and verify SHA-256
+        run: bash tb336fu/scripts/build.sh --clean
+        env:
+          JOBS: '2'
+          RADIO: '1'
