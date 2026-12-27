@@ -20,6 +20,7 @@ for p in Path('config').glob('*.config'):
         if 'CONFIG_'+k+'=y' not in s: raise ValueError((p,k))
 PY
 python3 -m unittest discover -v -s tests -p 'test_*.py'
+python3 qualification/scripts/test_layout.py -v
 for name in memory thermal power_graph; do python3 "tests/$name.py"; done
 python3 scripts/himax.py --test
 python3 tests/audit_inputs.py .
