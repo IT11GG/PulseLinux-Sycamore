@@ -14,17 +14,22 @@ def replay(zone,mc,previous=False):
     kind,limit,hyst=trips[0]
     if kind=='critical' and previous: return kind
     return kind if mc>=limit-(hyst if previous else 0) else 'below trip'
-def classify(readings,bounds,stale):
+def classify(readings,bounds,stale,previous='UNQUALIFIED'):
+    if previous not in ('THROTTLE','UNQUALIFIED') or type(stale) is not set or stale:
+        return 'STOP'
+    if type(readings) is not dict or type(bounds) is not dict:
+        return 'STOP'
     # Offline refusal policy. No fallback temperature on telemetry faults.
     for name in stock['zones']:
         if name in stale or name not in bounds or name not in readings:
             return 'STOP'
+        if type(bounds[name]) not in (list,tuple) or len(bounds[name])!=2: return 'STOP'
         lo,hi=bounds[name]
         val=readings[name]
-        if any(type(x) is not int for x in (lo,hi,val)) or not lo<hi or not lo<=val<=hi:
+        if any(type(x) is not int for x in (lo,hi,val)) or not -(1<<31)<=lo<hi<(1<<31) or not lo<=val<=hi:
             return 'STOP'
     if replay('soc_max',readings['soc_max'])=='critical': return 'STOP'
-    if replay('gpu2',readings['gpu2'])=='passive': return 'THROTTLE'
+    if replay('gpu2',readings['gpu2'],previous=='THROTTLE')=='passive': return 'THROTTLE'
     return 'UNQUALIFIED'  # No calibrated battery guard or tested shutdown.
 
 class Replay(unittest.TestCase):
@@ -48,6 +53,18 @@ class Replay(unittest.TestCase):
             for bad in [None,False,999999,-999999]:
                 v[name]=bad
                 self.assertEqual(classify(v,bounds,set()),'STOP')
+    def test_transitions(self):
+        values=dict.fromkeys(stock['zones'],25000)
+        bounds=dict.fromkeys(values,(-50000,150000))
+        state='UNQUALIFIED'
+        for mc,expect in [(85000,'THROTTLE'),(83000,'THROTTLE'),(82999,'UNQUALIFIED'),
+                          (84999,'UNQUALIFIED'),(None,'STOP'),(25000,'STOP')]:
+            state=classify(dict(values,gpu2=mc),bounds,set(),state)
+            self.assertEqual(state,expect)
+        for bad in [None,(),[0],(3,2),(0,1<<32),(False,99999)]:
+            self.assertEqual(classify(values,dict(bounds,gpu2=bad),set()),'STOP')
+        for bad in [None,[],{'gpu2'},{'unknown'}]:
+            self.assertEqual(classify(values,bounds,bad),'STOP')
     def test_gpu(self):
         self.assertEqual(replay('gpu2',84999),'below trip')
         self.assertEqual(replay('gpu2',85000),'passive')
