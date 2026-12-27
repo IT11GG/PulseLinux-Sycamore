@@ -22,6 +22,6 @@ if [[ ${RADIO:-1} == 1 ]]; then
 fi
 echo "d96535e0402c011e0ee43449799df2f4504d44b842e4f2b3a6cbc845508eaafc  $CACHE/bb.deb" | sha256sum -c -
 dpkg-deb -x "$CACHE/bb.deb" "$W/bb"
-ln -s "$CACHE/env" "$W/env"
+bash scripts/dependencies.sh install
 git -C "$W/kernel" apply --check "$PWD/hardware/display-touch.patch"
 bash scripts/integrate.sh

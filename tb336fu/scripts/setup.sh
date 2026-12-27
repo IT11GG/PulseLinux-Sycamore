@@ -17,9 +17,7 @@ if (( ${#missing[@]} )); then
     "${priv[@]}" apt-get update
     "${priv[@]}" apt-get install -y --no-install-recommends "${missing[@]}"
 fi
-test -x "$CACHE/env/bin/pip" || python3 -m venv "$CACHE/env"
-"$CACHE/env/bin/pip" install --no-cache-dir -r requirements.txt
-"$CACHE/env/bin/pip" check
+bash scripts/dependencies.sh download
 fetch() {
     local path="$CACHE/$1.git" url=$2 ref=$3
     if [[ ! -e $path ]]; then

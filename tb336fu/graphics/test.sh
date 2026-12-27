@@ -1,8 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
-cd "${W:?private workspace required}/phase2c/graphics"
-q=$(command -v qemu-aarch64-static || echo "$PWD/host/usr/bin/qemu-aarch64-static")
+source "$src/../scripts/private.sh"
+private "$W"
+G="$W/phase2c/graphics"
+private "$G"
+bash "$src/check.sh" "$G"
+cd "$(mktemp -d "$W/graphics-run.XXXXXXXX")"
+mkdir root host
+while read -r digest file; do
+    case "$file" in
+        archives/*) dst=root ;;
+        qemu-user-static*) dst=host ;;
+        *) exit 1 ;;
+    esac
+    dpkg-deb -x "$G/$file" "$dst"
+done <"$src/packages.sha256"
+q="$PWD/host/usr/bin/qemu-aarch64-static"
 r=$PWD/root
 l=$r/usr/lib/aarch64-linux-gnu
 test -e "$r/lib/ld-linux-aarch64.so.1" || ln -s ../usr/lib/ld-linux-aarch64.so.1 "$r/lib/"

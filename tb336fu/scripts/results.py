@@ -20,7 +20,10 @@ versions={tool:run(tool,'--version').splitlines()[0] for tool in
           'git python3 make clang ld.lld gcc aarch64-linux-gnu-gcc dtc qemu-system-aarch64'.split()}
 manifest=dict(sources=sources,versions=versions,radio=os.environ['RADIO'],
               python=run(w/'env/bin/pip','freeze').splitlines(),
-              inputs={str(p):digest(p) for name in ['config','dt','hardware','src','tests','scripts','initramfs','requirements.txt']
+              tool_packages=run('dpkg-query','-W','-f=${binary:Package}=${Version}\\n',
+                                'clang','llvm','lld','gcc','qemu-system-arm','device-tree-compiler',
+                                'gcc-aarch64-linux-gnu','libssl-dev','libelf-dev','python3').splitlines(),
+              inputs={str(p):digest(p) for name in ['config','dt','hardware','src','tests','scripts','initramfs','requirements.txt','requirements-build.txt']
                       for p in ([Path(name)] if Path(name).is_file() else Path(name).rglob('*'))
                       if p.is_file() and '__pycache__' not in p.parts},
               artifacts={str(p.relative_to(w)):p.stat().st_size for p in paths},
