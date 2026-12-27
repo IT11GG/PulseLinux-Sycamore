@@ -11,6 +11,7 @@ RADIO=0 python3 tests/audit.py
 if [[ $RADIO == 1 ]]; then
     RADIO=1 python3 tests/audit.py
     python3 tests/radio.py
+    python3 tests/radio_lifecycle.py
 fi
 python3 tests/qemu.py |tee "$LOG/qemu.log"
 python3 scripts/results.py

@@ -662,10 +662,108 @@ index 2220e91..bbaf3a3 100644
  	u4RxvOfst = (RX_RPT_HDR_LEN + RX_RPT_USER_INFO_LEN
  		+ RX_RPT_BLK_HDR_LEN) << 2;
 diff --git a/gen4m/os/linux/gl_init.c b/gen4m/os/linux/gl_init.c
-index f0ebde2..431ddf6 100644
+index f0ebde2..d35a805 100644
 --- a/gen4m/os/linux/gl_init.c
 +++ b/gen4m/os/linux/gl_init.c
-@@ -6977,25 +6977,25 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
+@@ -6001,6 +6001,59 @@ void wlanOnPostAdapterStart(struct ADAPTER *prAdapter,
+ 	DBGLOG(INIT, TRACE, "start.\n");
+ }
+ 
++/* Create the set stopped. A failed allocation leaves no running worker
++ * and the existing unwind path can consume each completion exactly once.
++ */
++static int pulseStartWorkers(struct GLUE_INFO *g)
++{
++	struct task_struct *main;
++#if CFG_SUPPORT_MULTITHREAD
++	struct task_struct *hif, *rx;
++#endif
++
++	g->fgRxTaskReady = FALSE;
++	reinit_completion(&g->rHaltComp);
++#if CFG_SUPPORT_MULTITHREAD
++	reinit_completion(&g->rHifHaltComp);
++	reinit_completion(&g->rRxHaltComp);
++#endif
++	main = kthread_create(main_thread, g->prDevHandler, "main_thread");
++	if (IS_ERR(main))
++		goto failed;
++#if CFG_SUPPORT_MULTITHREAD
++	hif = kthread_create(hif_thread, g->prDevHandler, "hif_thread");
++	if (IS_ERR(hif)) {
++		kthread_stop(main);
++		goto failed;
++	}
++	rx = kthread_create(rx_thread, g->prDevHandler, "rx_thread");
++	if (IS_ERR(rx)) {
++		kthread_stop(hif);
++		kthread_stop(main);
++		goto failed;
++	}
++	g->hif_thread = hif;
++	g->rx_thread = rx;
++#endif
++	g->main_thread = main;
++	wake_up_process(main);
++#if CFG_SUPPORT_MULTITHREAD
++	wake_up_process(hif);
++	wake_up_process(rx);
++#endif
++	return 0;
++failed:
++	g->main_thread = NULL;
++	complete(&g->rHaltComp);
++#if CFG_SUPPORT_MULTITHREAD
++	g->hif_thread = NULL;
++	g->rx_thread = NULL;
++	complete(&g->rHifHaltComp);
++	complete(&g->rRxHaltComp);
++#endif
++	return -ENOMEM;
++}
++
+ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
+ 	struct ADAPTER *prAdapter,
+ 	struct mt66xx_chip_info *prChipInfo,
+@@ -6025,15 +6078,11 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
+ 		INIT_DELAYED_WORK(&prGlueInfo->rRxPktDeAggWork,
+ 				halDeAggRxPktWorker);
+ 	}
+-	prGlueInfo->main_thread = kthread_run(main_thread,
+-		prGlueInfo->prDevHandler, "main_thread");
+ #if CFG_SUPPORT_MULTITHREAD
+ 	INIT_WORK(&prGlueInfo->rTxMsduFreeWork, kalFreeTxMsduWorker);
+-	prGlueInfo->hif_thread = kthread_run(hif_thread,
+-			prGlueInfo->prDevHandler, "hif_thread");
+-	prGlueInfo->rx_thread = kthread_run(rx_thread,
+-			prGlueInfo->prDevHandler, "rx_thread");
+ #endif
++	if (pulseStartWorkers(prGlueInfo))
++		return -ENOMEM;
+ 	prGlueInfo->fgRxTaskReady = TRUE;
+ 
+ 	/* do schedule for the first time */
+@@ -6318,16 +6367,16 @@ int set_nan_handler(struct net_device *netdev, uint32_t ucEnable)
+ void wlanOffWaitWlanThreads(struct completion *prComp,
+ 		struct task_struct *prThread)
+ {
+-	uint32_t waitRet = 0;
++	long waitRet = 0;
+ 
+ 	while (TRUE) {
+-		waitRet = wait_for_completion_interruptible_timeout(
++		waitRet = wait_for_completion_timeout(
+ 			prComp, MSEC_TO_JIFFIES(1000));
+ 		if (waitRet > 0)
+ 			return;
+ 		DBGLOG(INIT, WARN,
+ 			"WlanThread not complete for 1 second.\n");
+-		kal_show_stack(NULL, prThread, NULL);
++		/* A task may have exited already. Do not dereference a stale pointer. */
+ 	}
+ }
+ 
+@@ -6977,25 +7026,13 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
  			wlanNetUnregister(prWdev);
  			/* Unregister notifier callback */
  			wlanUnregisterInetAddrNotifier();
@@ -673,22 +771,20 @@ index f0ebde2..431ddf6 100644
 +			fallthrough;
  		case NET_REGISTER_FAIL:
  			set_bit(GLUE_FLAG_HALT_BIT, &prGlueInfo->ulFlag);
- #if CFG_SUPPORT_MULTITHREAD
- 			wake_up_interruptible(&prGlueInfo->waitq_hif);
+-#if CFG_SUPPORT_MULTITHREAD
+-			wake_up_interruptible(&prGlueInfo->waitq_hif);
 -			wait_for_completion_interruptible(
-+			wait_for_completion(
- 				&prGlueInfo->rHifHaltComp);
- 			wake_up_interruptible(&prGlueInfo->waitq_rx);
+-				&prGlueInfo->rHifHaltComp);
+-			wake_up_interruptible(&prGlueInfo->waitq_rx);
 -			wait_for_completion_interruptible(
-+			wait_for_completion(
- 				&prGlueInfo->rRxHaltComp);
- #endif
- 			/* wake up main thread */
- 			wake_up_interruptible(&prGlueInfo->waitq);
- 			/* wait main thread stops */
+-				&prGlueInfo->rRxHaltComp);
+-#endif
+-			/* wake up main thread */
+-			wake_up_interruptible(&prGlueInfo->waitq);
+-			/* wait main thread stops */
 -			wait_for_completion_interruptible(
-+			wait_for_completion(
- 							&prGlueInfo->rHaltComp);
+-							&prGlueInfo->rHaltComp);
++			wlanOffStopWlanThreads(prGlueInfo);
  			wlanAdapterStop(prAdapter, FALSE);
  			kalWlanUeventDeinit(prGlueInfo);
 -		/* fallthrough */
@@ -696,7 +792,7 @@ index f0ebde2..431ddf6 100644
  		case ADAPTER_START_FAIL:
  			/*reset NVRAM State to ready for the next wifi-on*/
  			if (g_NvramFsm == NVRAM_STATE_SEND_TO_FW)
-@@ -7003,12 +7003,13 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
+@@ -7003,12 +7040,13 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
  			glBusFreeIrq(prWdev->netdev,
  				*((struct GLUE_INFO **)
  						netdev_priv(prWdev->netdev)));
@@ -713,7 +809,7 @@ index f0ebde2..431ddf6 100644
  		case ROM_DL_FAIL:
  			wlanWakeLockUninit(prGlueInfo);
  			wlanNetDestroy(prWdev);
-@@ -7017,7 +7018,7 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
+@@ -7017,7 +7055,7 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
  			 */
  			/* Set NULL value for local prAdapter as well */
  			prAdapter = NULL;
@@ -723,9 +819,57 @@ index f0ebde2..431ddf6 100644
  		/* fallthrough */
  		case BUS_INIT_FAIL:
 diff --git a/gen4m/os/linux/gl_kal.c b/gen4m/os/linux/gl_kal.c
-index 5b72a66..be23cea 100644
+index 5b72a66..d1a5ef5 100644
 --- a/gen4m/os/linux/gl_kal.c
 +++ b/gen4m/os/linux/gl_kal.c
+@@ -5268,7 +5268,6 @@ int hif_thread(void *data)
+ 		kalTraceEnd(); /* hif_thread */
+ 	}
+ 
+-	complete(&prGlueInfo->rHifHaltComp);
+ #if CFG_ENABLE_WAKE_LOCK
+ 	if (KAL_WAKE_LOCK_ACTIVE(prGlueInfo->prAdapter,
+ 				 prHifThreadWakeLock))
+@@ -5290,6 +5289,7 @@ int hif_thread(void *data)
+ 	prGlueInfo->hif_thread = NULL;
+ 	prGlueInfo->u4HifThreadPid = 0xffffffff;
+ 
++	complete(&prGlueInfo->rHifHaltComp);
+ 	return 0;
+ }
+ 
+@@ -5403,7 +5403,6 @@ int rx_thread(void *data)
+ 		kalTraceEnd(); /* rx_thread*/
+ 	}
+ 
+-	complete(&prGlueInfo->rRxHaltComp);
+ #if CFG_ENABLE_WAKE_LOCK
+ 	if (KAL_WAKE_LOCK_ACTIVE(prGlueInfo->prAdapter,
+ 				 prRxThreadWakeLock))
+@@ -5425,6 +5424,7 @@ int rx_thread(void *data)
+ 	prGlueInfo->rx_thread = NULL;
+ 	prGlueInfo->u4RxThreadPid = 0xffffffff;
+ 
++	complete(&prGlueInfo->rRxHaltComp);
+ 	return 0;
+ }
+ #endif
+@@ -5830,7 +5830,6 @@ int main_thread(void *data)
+ 		complete(&prGlueInfo->rPendComp);
+ 	}
+ 
+-	complete(&prGlueInfo->rHaltComp);
+ #if CFG_ENABLE_WAKE_LOCK
+ 	if (KAL_WAKE_LOCK_ACTIVE(prGlueInfo->prAdapter,
+ 				 prTxThreadWakeLock))
+@@ -5852,6 +5851,7 @@ int main_thread(void *data)
+ 	prGlueInfo->main_thread = NULL;
+ 	prGlueInfo->u4TxThreadPid = 0xffffffff;
+ 
++	complete(&prGlueInfo->rHaltComp);
+ 	return 0;
+ 
+ }
 @@ -7704,9 +7704,19 @@ kalSetNetAddress(struct GLUE_INFO *prGlueInfo,
  	uint32_t u4Len = OFFSET_OF(struct
  				   PARAM_NETWORK_ADDRESS_LIST, arAddress);
