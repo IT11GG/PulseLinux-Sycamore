@@ -2,9 +2,9 @@
 
 **Phase 2D · Offline only. Physical boot is blocked.** [Ukrainian project guide](README-UA.md) · [Hardware evidence](tb336fu/reports/phase2d.md) · [Boot checklist](tb336fu/reports/boot-readiness.md).
 
-**Warning** — XT2575-4 tools, bootloader, rootfs and mkimages.sh can write to a device or initiate SSH. Keep them out of the TB336FU workspace. CI checks out only the board directory. Run only the entry points in README-UA.md.
+**Warning** — Archived XT2575-4 scripts under donor/XT2575-4 and the donor rootfs can write to a device or initiate SSH. Keep them out of the TB336FU workspace. CI checks out only the board directory. Run only the entry points in README-UA.md.
 
-Do not use the donor installation instructions below on the TB336FU. Work for this board lives under [tb336fu/](tb336fu/). The original upstream documentation follows for attribution and comparison.
+Archived paths below are historical. Do not use the donor installation instructions below on the TB336FU. Work for this board lives under [tb336fu/](tb336fu/). The original upstream documentation follows for attribution and comparison.
 
 ---
 
