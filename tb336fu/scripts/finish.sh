@@ -6,6 +6,7 @@ bash scripts/fast.sh
 python3 tests/board.py
 python3 tests/panel.py
 "$W/env/bin/python" tests/dt_inventory.py "$W/schema/arch/arm64/boot/dts/mediatek/mt6835-lenovo-tb336fu.dtb" "$LOG"
+"$W/env/bin/python" tests/dt_negative.py
 RADIO=0 python3 tests/audit.py
 if [[ $RADIO == 1 ]]; then
     RADIO=1 python3 tests/audit.py

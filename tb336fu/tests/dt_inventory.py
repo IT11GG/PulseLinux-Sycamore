@@ -37,7 +37,7 @@ with (out/'nodes.tsv').open('w') as f, (out/'active.tsv').open('w') as a:
         state=d.get('status',b'absent').rstrip(b'\0').decode()
         active[p]=state in ('absent','okay','ok') and active.get(p.rsplit('/',1)[0],True)
         compat=d.get('compatible',b'').rstrip(b'\0').replace(b'\0',b',').decode()
-        row=(p or '/',state,int(active[p]),compat)
+        row=(p or '/',state,int(active[p]),compat or '-')
         print(*row,sep='\t',file=f)
         if active[p]:
             print(*row,sep='\t',file=a)
@@ -75,3 +75,7 @@ for p in active:
             bad.append((p,'display'))
 print(len(nodes),'nodes',sum(active.values()),'available',len(handles),'phandles')
 if bad: raise SystemExit(str(bad))
+# Require review of any availability or compatible change, including new providers.
+approved=Path(__file__).resolve().parents[1]/'hardware/allowed-active.tsv'
+if sorted((out/'active.tsv').read_text().splitlines()) != sorted(approved.read_text().splitlines()):
+    raise SystemExit('DT availability differs from reviewed profile')
