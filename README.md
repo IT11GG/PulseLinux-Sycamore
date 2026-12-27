@@ -1,6 +1,6 @@
 # PulseLinux-Sycamore · Lenovo TB336FU
 
-**Phase 2D · Offline only. Physical boot is blocked.** [Ukrainian project guide](README-UA.md) · [Hardware evidence](tb336fu/reports/phase2d.md) · [Boot checklist](tb336fu/reports/boot-readiness.md).
+**Phase 2D.1 · Offline only. Physical boot is blocked.** [Ukrainian project guide](README-UA.md) · [Hardware evidence](tb336fu/reports/audit-reconciliation.md) · [Boot checklist](tb336fu/reports/boot-readiness.md).
 
 **Warning** — Archived XT2575-4 scripts under donor/XT2575-4 and the donor rootfs can write to a device or initiate SSH. Keep them out of the TB336FU workspace. CI checks out only the board directory. Run only the entry points in README-UA.md.
 
