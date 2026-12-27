@@ -170,3 +170,31 @@
 /delete-node/ &btif;
 /delete-node/ &wifi;
 /delete-node/ &consys;
+
+/* Isolate inherited multimedia devices before driver probe. All consumers
+ * of MM_INFRA, DISP and MFG are off. MTK scpsys iterates available
+ * top-level domains but may traverse disabled grandchildren, so gate at
+ * the controller too. This changes no firmware-owned protection settings.
+ */
+&spm { status = "disabled"; };
+&mfg0 { status = "disabled"; };
+&mfgcfg { status = "disabled"; };
+&mmsys { status = "disabled"; };
+&mdpsys { status = "disabled"; };
+&mminfra_config { status = "disabled"; };
+&mutex { status = "disabled"; };
+&ovl0 { status = "disabled"; };
+&ovl_2l1 { status = "disabled"; };
+&rdma0 { status = "disabled"; };
+&c3d0 { status = "disabled"; };
+&color0 { status = "disabled"; };
+&ccorr0 { status = "disabled"; };
+&aal0 { status = "disabled"; };
+&gamma0 { status = "disabled"; };
+&postmask0 { status = "disabled"; };
+&dither0 { status = "disabled"; };
+&dsc0 { status = "disabled"; };
+&larb0 { status = "disabled"; };
+&larb1 { status = "disabled"; };
+&smi_common { status = "disabled"; };
+&iommu_mm { status = "disabled"; };
