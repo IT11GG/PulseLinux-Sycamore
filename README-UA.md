@@ -1,48 +1,34 @@
-# PulseLinux-Sycamore · Phase 2C
+# PulseLinux-Sycamore · Lenovo TB336FU · Phase 2D
 
-**STOP для фізичного старту.** Офлайн-порт Lenovo Idea Tab TB336FU, MT6835. Android опитано тільки на читання через авторизований ADB. Без перезавантаження, розблокування, Rescue, запису розділів, зміни LK або створення Android boot images. Не застосовувати засоби встановлення донора до TB336FU.
+**Фізичний запуск заблоковано.** Це офлайн-розробка для MT6835. Усі Image, DTB, модулі й initramfs у комплекті призначені для аналізу. Єдина перевірена ціль завантаження — QEMU virt. Не завантажуйте модулі на планшет.
 
-- [Готовність компонентів, BOE, Himax, PMIC та GPU](tb336fu/reports/phase2c.md)
-- [Фізичні межі Android і невідомі адреси](tb336fu/reports/runtime-memory.md)
-- [Контрольний список завантаження та відновлення](tb336fu/reports/boot-readiness.md)
-- [Граф живлення Graphviz](tb336fu/reports/power.dot) і [первинні числові дані](tb336fu/hardware/stock.json)
-- [CONNSYS 372 → 180 → 132](tb336fu/reports/connsys-2c.md)
-- [Майбутні тести графіки](tb336fu/graphics/future.md) і [безпека живлення](tb336fu/reports/power-safety.md)
+**Незалежний аудит очікує на джерело.** У доступних вкладеннях немає PulseLinux-Phase2C-Independent-Audit.zip. У [матриці](tb336fu/reports/remediation.md) відокремлено 14 невідомих висновків від власних відтворень. Патчі у комплекті створено в цьому проєкті.
 
-Інші звіти 2B залишено як історичні матеріали. Поточний стан відображено у звітах вище. Гілка feature/tb336fu-boot-readiness продовжує a92e9c7. Збережено [історію донора](https://github.com/jimmielin/xt2575-mainline-linux/tree/c749f3862e39650552e2017acd01fc159eaa6b31), окремо зафіксовано [дерево ядра](https://github.com/jimmielin/linux/tree/42f8bad04d3e208a652621088b6f6c25a7588664). Це модифіковане дерево Linux 7.4.
+- [Результати, граф залежностей і ризики CONNSYS](tb336fu/reports/phase2d.md)
+- [Готовність обладнання](tb336fu/reports/readiness.md)
+- [Блокери запуску й відновлення](tb336fu/reports/boot-readiness.md)
+- [Дані пам’яті](tb336fu/reports/runtime-memory.md) і [граф живлення](tb336fu/reports/power.dot)
 
-## Результати
+## Безпечний робочий каталог
 
-Інкрементальна перебудова трьох ARM64 Image з перекомпіляцією init/main, BOE і Himax. DTC, dtbs_check, перевірка bindings та DTB, UBSan, Clang Static Analyzer, sparse для обох модулів, KUnit 6/6 у QEMU, BusyBox initramfs, перевірка імпортів семи модулів. Сім тестів пам’яті, два графа живлення, чотири thermal, два панелі та два формату firmware. Остаточні перевірки зон і GPU повторено окремо після наскрізної збірки. В ARM64 userspace пройдено EGL/GLES pixel readback через softpipe і тест Weston headless. Фізичне прискорення не доведено.
-
-## Відтворення у WSL Ubuntu 24.04
-
-Для відновлення із ZIP можна виконати `git clone -b feature/tb336fu-boot-readiness PulseLinux.bundle PulseLinux-Sycamore`. Для наявного репозиторію перейти до каталогу tb336fu. Використовувати Git у WSL, оскільки Git for Windows може інакше трактувати два upstream symlink у rootfs-overlay.
+**Небезпечно для TB336FU.** У корені Git збережено історію XT2575-4 разом із засобами запису, SSH і прошивання. Не запускайте mkimages.sh, bootloader, tools, засоби встановлення чи команди зі старого опису донора. CI отримує тільки tb336fu. У WSL Ubuntu 24.04 від звичайного користувача експортуйте зафіксований каталог плати. Для ZIP достатньо перейти до розпакованого tb336fu.
 
 ```bash
-cd /mnt/d/Projects/PulseLinux-Sycamore/tb336fu
-export W="$HOME/pulse-2c-build"
+cd /mnt/d/Projects/PulseLinux-Sycamore
+board=$(bash tb336fu/scripts/export.sh) && cd "$board"
+bash scripts/fast.sh
 bash scripts/setup.sh
-bash graphics/prepare.sh
-GRAPHICS=1 JOBS=7 bash scripts/build.sh
+JOBS=6 RADIO=1 bash scripts/build.sh --clean
 ```
 
-Вибирайте новий каталог ext4 без пробілів. На цьому ПК поточні результати в /var/tmp/pulse-tb336fu-2a у WSL, власник root. Для першої підготовки потрібна мережа. Графічний профіль отримує підписані індекси Ubuntu Noble, завантажує пакети ARM64 у відокремлений кеш та розпаковує їх без інсталяції у Windows. Це тестова збірка, не образ ОС. Для звичайного запуску без графіки пропустити graphics/prepare.sh та GRAPHICS=1. RADIO=0 пропускає радіомодулі. Логи у W/run.*. В архіві є маніфест пакетів, вихідні зміни, модулі та Image. Самі пакети Mesa завантажуються скриптом.
+setup.sh використовує мережу й за потреби sudo лише для системних пакетів. Він перевіряє Git-ідентифікатори, дерево порту радіо та SHA-256 BusyBox. Для CONNSYS з окремого зафіксованого коміту отримуються лише fetch-base.sh і патчі. Збірка використовує приватний каталог ~/.local/state/pulselinux-2d. Спільного кешу GitHub Actions немає. Для повністю автономної збірки спершу потрібні локальні залежності. У чистому режимі каталог W створюється автоматично.
 
-scripts/zones.py — окремий необов’язковий збирач тільки для читання. Не входить до build.sh. Потребує adb у PATH та єдиного авторизованого TB336FU. Інші офлайн-тести використовують збережені hardware/zones.json і runtime.json без серійного номера.
+Щоб повторити збірку в тому самому каталозі, підставте W з першого рядка успішного запуску.
 
 ```bash
-python3 tests/memory.py
-python3 tests/power_graph.py
-python3 tests/thermal.py
-python3 -B tests/panel.py
-python3 scripts/himax.py --test
-python3 tests/board.py
-python3 tests/qemu.py
+W="$HOME/.local/state/pulselinux-2d/run.XXXXXXXX" JOBS=6 RADIO=1 bash scripts/build.sh --incremental
 ```
 
-За наявності локального розпакованого vendor_boot .321 перевірити оригінальну таблицю через `python3 scripts/panel.py /path/to/panel-boe-sycamore-90hz-drv.ko`. Для власного vendor використати `python3 scripts/himax.py /path/to/vendor`. Копіювання потребує --out поза репозиторієм, --build із точним incremental .321 і --sha256 з незалежного еталона. Такий хеш реальної firmware наразі невідомий. Наявність файла не підтверджує версію мікроконтролера. Пропрієтарних модулів, firmware або NVRAM у комплекті немає.
+Зміна складу джерел або об’єктів вимагає нового чистого запуску. Для режиму без CONNSYS встановіть RADIO=0 однаково для підготовки й обох збірок. Обидва експериментальні модулі обов’язкові завжди. Кожен запуск записує LOG, build-manifest.json, artifacts.sha256 та журнали. Для перевірки готового ZIP після розпакування виконайте `sha256sum -c SHA256SUMS` у його корені.
 
-Архів перевіряється через `sha256sum -c SHA256SUMS`. patches/ відносно a92e9c7. kernel-integration.diff відносно окремого дерева Linux відображає дії скриптів, не застосовуйте вдруге. hardware/connsys.patch містить сумарні зміни для оригінального radio.bundle. На наявній збірці 2B використовується новий клон у W/phase2c/clean.
-
-Збережено COPYING і заголовки ліцензій upstream. Код ядра та тести GPL-2.0-only, DTS також BSD-2-Clause. Повідомлення BusyBox у licenses/ архіву, [вихідні коди Ubuntu](https://launchpad.net/ubuntu/+source/busybox/1:1.36.1-6ubuntu3.1).
+Швидкі перевірки працюють на push і pull request. Повну збірку описано у full.yml з workflow_dispatch. Доступність ручного запуску через GitHub залежить від наявності workflow в основній гілці. Автоматичного злиття немає.
