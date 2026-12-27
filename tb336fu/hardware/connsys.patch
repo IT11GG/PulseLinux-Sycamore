@@ -44,6 +44,47 @@ index 474bdec..22dfd7a 100644
  	case ParamDeviceStateD3:
  		DBGLOG(REQ, INFO, "Set Power State: D3\n");
  		fgRetValue = nicpmSetAcpiPowerD3(prAdapter);
+diff --git a/gen4m/include/mgmt/mscs.h b/gen4m/include/mgmt/mscs.h
+index 96ef609..db4eee6 100644
+--- a/gen4m/include/mgmt/mscs.h
++++ b/gen4m/include/mgmt/mscs.h
+@@ -101,21 +101,25 @@ enum ENUM_INTRESET_PROTOCOL {
+ 
+ struct MSCS_FIVE_TUPLE_T {
+ 	struct LINK_ENTRY rLinkEntry;
+-	uint32_t u4SrcIp;
+-	uint32_t u4DestIp;
+-	uint16_t u2SrcPort;
+-	uint16_t u2DestPort;
+-	uint8_t  ucProtocol;
++	struct_group(tuple,
++		uint32_t u4SrcIp;
++		uint32_t u4DestIp;
++		uint16_t u2SrcPort;
++		uint16_t u2DestPort;
++		uint8_t  ucProtocol;
++	);
+ };
+ 
+ struct MSCS_TCP_INFO_T {
+ 	struct LINK_ENTRY rLinkEntry;
+-	uint32_t u4SrcIp;
+-	uint32_t u4DestIp;
+-	uint16_t u2SrcPort;
+-	uint16_t u2DestPort;
+-	uint32_t u4Seq;
+-	uint8_t  ucFlag;
++	struct_group(tuple,
++		uint32_t u4SrcIp;
++		uint32_t u4DestIp;
++		uint16_t u2SrcPort;
++		uint16_t u2DestPort;
++		uint32_t u4Seq;
++		uint8_t  ucFlag;
++	);
+ };
+ 
+ struct MSCS_CAP_FAST_PATH {
 diff --git a/gen4m/include/nic/mac.h b/gen4m/include/nic/mac.h
 index 101cf5f..6cf30b7 100644
 --- a/gen4m/include/nic/mac.h
@@ -70,6 +111,188 @@ index c4dfc2d..8a17a2b 100644
  };
  
  struct SW_RFB {
+diff --git a/gen4m/include/nic_cmd_event.h b/gen4m/include/nic_cmd_event.h
+index df61c9b..94e653d 100644
+--- a/gen4m/include/nic_cmd_event.h
++++ b/gen4m/include/nic_cmd_event.h
+@@ -1722,8 +1722,9 @@ struct CMD_STAREC_UPDATE {
+ 	uint8_t ucWlanIdx;
+ 	uint16_t u2TotalElementNum;
+ 	uint32_t u4Reserve;
+-	uint8_t aucBuffer[0];
++	uint8_t aucBuffer[];
+ };
++static_assert(sizeof(struct CMD_STAREC_UPDATE) == CMD_STAREC_UPDATE_HDR_SIZE);
+ 
+ struct EXT_EVENT_BF_STATUS_T {
+ 	uint8_t ucEventCategoryID;
+@@ -2170,6 +2171,8 @@ struct CMD_CHANNEL_POWER_LIMIT_EHT_6G {
+ /* CMD_SET_PWR_LIMIT_TABLE */
+ struct CMD_CHANNEL_POWER_LIMIT {
+ 	uint8_t ucCentralCh;
++	union {
++		struct {
+ #if (CFG_SUPPORT_DYNA_TX_PWR_CTRL_11AC_V2_SETTING == 1)
+ 	int8_t cPwrLimitCCK_L; /* CCK_L, 1M,2M */
+ 	int8_t cPwrLimitCCK_H; /* CCK_H, 5.5M,11M */
+@@ -2187,35 +2190,43 @@ struct CMD_CHANNEL_POWER_LIMIT {
+ 	int8_t cPwrLimit160L; /* MCS0~4 */
+ 	int8_t cPwrLimit160H; /* MCS5~9 */
+ 
++		};
++#if (CFG_SUPPORT_DYNA_TX_PWR_CTRL_11AC_V2_SETTING == 1)
++		int8_t limits[12];
++#else
++		int8_t limits[9];
++#endif
++	};
+ 	uint8_t ucFlag; /*Not used in driver*/
+ 	uint8_t aucReserved[1];
+ };
+ struct CMD_CHANNEL_POWER_LIMIT_HE { /*HE SU design*/
+ 	uint8_t ucCentralCh;
+-	int8_t cPwrLimitRU26L; /* MCS0~4 */
+-	int8_t cPwrLimitRU26H; /* MCS5~9 */
+-	int8_t cPwrLimitRU26U; /* MCS10~11 */
+-
+-	int8_t cPwrLimitRU52L; /* MCS0~4 */
+-	int8_t cPwrLimitRU52H; /* MCS5~9 */
+-	int8_t cPwrLimitRU52U; /* MCS10~11 */
+-
+-	int8_t cPwrLimitRU106L; /* MCS0~4 */
+-	int8_t cPwrLimitRU106H; /* MCS5~9 */
+-	int8_t cPwrLimitRU106U; /* MCS10~11 */
+-	/*RU242/SU20*/
+-	int8_t cPwrLimitRU242L; /* MCS0~4 */
+-	int8_t cPwrLimitRU242H; /* MCS5~9 */
+-	int8_t cPwrLimitRU242U; /* MCS10~11 */
+-	/*RU484/SU40*/
+-	int8_t cPwrLimitRU484L; /* MCS0~4 */
+-	int8_t cPwrLimitRU484H; /* MCS5~9 */
+-	int8_t cPwrLimitRU484U; /* MCS10~11 */
+-	/*RU996/SU80*/
+-	int8_t cPwrLimitRU996L; /* MCS0~4 */
+-	int8_t cPwrLimitRU996H; /* MCS5~9 */
+-	int8_t cPwrLimitRU996U; /* MCS10~11 */
+-
++	struct_group(limits,
++		int8_t cPwrLimitRU26L; /* MCS0~4 */
++		int8_t cPwrLimitRU26H; /* MCS5~9 */
++		int8_t cPwrLimitRU26U; /* MCS10~11 */
++
++		int8_t cPwrLimitRU52L; /* MCS0~4 */
++		int8_t cPwrLimitRU52H; /* MCS5~9 */
++		int8_t cPwrLimitRU52U; /* MCS10~11 */
++
++		int8_t cPwrLimitRU106L; /* MCS0~4 */
++		int8_t cPwrLimitRU106H; /* MCS5~9 */
++		int8_t cPwrLimitRU106U; /* MCS10~11 */
++		/*RU242/SU20*/
++		int8_t cPwrLimitRU242L; /* MCS0~4 */
++		int8_t cPwrLimitRU242H; /* MCS5~9 */
++		int8_t cPwrLimitRU242U; /* MCS10~11 */
++		/*RU484/SU40*/
++		int8_t cPwrLimitRU484L; /* MCS0~4 */
++		int8_t cPwrLimitRU484H; /* MCS5~9 */
++		int8_t cPwrLimitRU484U; /* MCS10~11 */
++		/*RU996/SU80*/
++		int8_t cPwrLimitRU996L; /* MCS0~4 */
++		int8_t cPwrLimitRU996H; /* MCS5~9 */
++		int8_t cPwrLimitRU996U; /* MCS10~11 */
++	);
+ 	uint8_t ucFlag;
+ 	uint8_t ucValid;
+ 
+@@ -2223,34 +2234,35 @@ struct CMD_CHANNEL_POWER_LIMIT_HE { /*HE SU design*/
+ 
+ struct CMD_CHANNEL_POWER_LIMIT_HE_BW160 { /*HE SU design*/
+ 	uint8_t ucCentralCh;
+-	int8_t cPwrLimitRU26L; /* MCS0~4 */
+-	int8_t cPwrLimitRU26H; /* MCS5~9 */
+-	int8_t cPwrLimitRU26U; /* MCS10~11 */
+-
+-	int8_t cPwrLimitRU52L; /* MCS0~4 */
+-	int8_t cPwrLimitRU52H; /* MCS5~9 */
+-	int8_t cPwrLimitRU52U; /* MCS10~11 */
+-
+-	int8_t cPwrLimitRU106L; /* MCS0~4 */
+-	int8_t cPwrLimitRU106H; /* MCS5~9 */
+-	int8_t cPwrLimitRU106U; /* MCS10~11 */
+-	/*RU242/SU20*/
+-	int8_t cPwrLimitRU242L; /* MCS0~4 */
+-	int8_t cPwrLimitRU242H; /* MCS5~9 */
+-	int8_t cPwrLimitRU242U; /* MCS10~11 */
+-	/*RU484/SU40*/
+-	int8_t cPwrLimitRU484L; /* MCS0~4 */
+-	int8_t cPwrLimitRU484H; /* MCS5~9 */
+-	int8_t cPwrLimitRU484U; /* MCS10~11 */
+-	/*RU996/SU80*/
+-	int8_t cPwrLimitRU996L; /* MCS0~4 */
+-	int8_t cPwrLimitRU996H; /* MCS5~9 */
+-	int8_t cPwrLimitRU996U; /* MCS10~11 */
+-	/*RU1992/SU160*/
+-	int8_t cPwrLimitRU1992L; /* MCS0~4 */
+-	int8_t cPwrLimitRU1992H; /* MCS5~9 */
+-	int8_t cPwrLimitRU1992U; /* MCS10~11 */
+-
++	struct_group(limits,
++		int8_t cPwrLimitRU26L; /* MCS0~4 */
++		int8_t cPwrLimitRU26H; /* MCS5~9 */
++		int8_t cPwrLimitRU26U; /* MCS10~11 */
++
++		int8_t cPwrLimitRU52L; /* MCS0~4 */
++		int8_t cPwrLimitRU52H; /* MCS5~9 */
++		int8_t cPwrLimitRU52U; /* MCS10~11 */
++
++		int8_t cPwrLimitRU106L; /* MCS0~4 */
++		int8_t cPwrLimitRU106H; /* MCS5~9 */
++		int8_t cPwrLimitRU106U; /* MCS10~11 */
++		/*RU242/SU20*/
++		int8_t cPwrLimitRU242L; /* MCS0~4 */
++		int8_t cPwrLimitRU242H; /* MCS5~9 */
++		int8_t cPwrLimitRU242U; /* MCS10~11 */
++		/*RU484/SU40*/
++		int8_t cPwrLimitRU484L; /* MCS0~4 */
++		int8_t cPwrLimitRU484H; /* MCS5~9 */
++		int8_t cPwrLimitRU484U; /* MCS10~11 */
++		/*RU996/SU80*/
++		int8_t cPwrLimitRU996L; /* MCS0~4 */
++		int8_t cPwrLimitRU996H; /* MCS5~9 */
++		int8_t cPwrLimitRU996U; /* MCS10~11 */
++		/*RU1992/SU160*/
++		int8_t cPwrLimitRU1992L; /* MCS0~4 */
++		int8_t cPwrLimitRU1992H; /* MCS5~9 */
++		int8_t cPwrLimitRU1992U; /* MCS10~11 */
++	);
+ 	uint8_t ucFlag;
+ 	uint8_t ucValid;
+ 
+diff --git a/gen4m/include/wlan_oid.h b/gen4m/include/wlan_oid.h
+index 56f34a9..a8cc1c4 100644
+--- a/gen4m/include/wlan_oid.h
++++ b/gen4m/include/wlan_oid.h
+@@ -507,7 +507,7 @@ enum ENUM_PARAM_NETWORK_TYPE {
+ 
+ struct PARAM_NETWORK_TYPE_LIST {
+ 	uint32_t NumberOfItems;	/*!< At least 1 */
+-	enum ENUM_PARAM_NETWORK_TYPE eNetworkType[1];
++	enum ENUM_PARAM_NETWORK_TYPE eNetworkType[];
+ };
+ 
+ enum ENUM_PARAM_PRIVACY_FILTER {
+diff --git a/gen4m/include/wsys_cmd_handler_fw.h b/gen4m/include/wsys_cmd_handler_fw.h
+index a39facd..6757585 100644
+--- a/gen4m/include/wsys_cmd_handler_fw.h
++++ b/gen4m/include/wsys_cmd_handler_fw.h
+@@ -2192,7 +2192,7 @@ struct CMD_SET_TXPOWER_COUNTRY_TX_POWER_LIMIT_PER_RATE {
+ 	uint8_t aucPadding2[32];
+ 
+ 	/* DWORD_11 ~ - Tx power limit values*/
+-	struct CMD_TXPOWER_CHANNEL_POWER_LIMIT_PER_RATE rChannelPowerLimit[0];
++	struct CMD_TXPOWER_CHANNEL_POWER_LIMIT_PER_RATE rChannelPowerLimit[];
+ };
+ 
+ #define POWER_LIMIT_TXBF_BACKOFF_PARAM_NUM 6
 diff --git a/gen4m/mgmt/ais_fsm.c b/gen4m/mgmt/ais_fsm.c
 index 094c5c7..d526581 100644
 --- a/gen4m/mgmt/ais_fsm.c
@@ -83,6 +306,82 @@ index 094c5c7..d526581 100644
  	case AIS_STATE_SCAN:
  		/* Do abort SCAN */
  		aisFsmStateAbort_SCAN(prAdapter, ucBssIndex);
+diff --git a/gen4m/mgmt/cnm_mem.c b/gen4m/mgmt/cnm_mem.c
+index a1fe924..ff3aff3 100644
+--- a/gen4m/mgmt/cnm_mem.c
++++ b/gen4m/mgmt/cnm_mem.c
+@@ -1125,8 +1125,34 @@ void cnmStaSendUpdateCmd(struct ADAPTER *prAdapter, struct STA_RECORD *prStaRec,
+ 	kalMemZero(prCmdContent, sizeof(struct CMD_UPDATE_STA_RECORD));
+ 
+ 	if (prTxBfPfmuStaInfo) {
+-		memcpy(&prCmdContent->u2PfmuId, prTxBfPfmuStaInfo,
+-			sizeof(struct TXBF_PFMU_STA_INFO));
++		/* The legacy command lacks HE fields and ucAutoSoundingCtrl. */
++		prCmdContent->u2PfmuId = prTxBfPfmuStaInfo->u2PfmuId;
++		prCmdContent->fgSU_MU = prTxBfPfmuStaInfo->fgSU_MU;
++		prCmdContent->fgETxBfCap = prTxBfPfmuStaInfo->u1TxBfCap & BIT(0);
++		prCmdContent->ucSoundingPhy = prTxBfPfmuStaInfo->ucSoundingPhy;
++		prCmdContent->ucNdpaRate = prTxBfPfmuStaInfo->ucNdpaRate;
++		prCmdContent->ucNdpRate = prTxBfPfmuStaInfo->ucNdpRate;
++		prCmdContent->ucReptPollRate = prTxBfPfmuStaInfo->ucReptPollRate;
++		prCmdContent->ucTxMode = prTxBfPfmuStaInfo->ucTxMode;
++		prCmdContent->ucNc = prTxBfPfmuStaInfo->ucNc;
++		prCmdContent->ucNr = prTxBfPfmuStaInfo->ucNr;
++		prCmdContent->ucCBW = prTxBfPfmuStaInfo->ucCBW;
++		prCmdContent->ucTotMemRequire = prTxBfPfmuStaInfo->ucTotMemRequire;
++		prCmdContent->ucMemRequire20M = prTxBfPfmuStaInfo->ucMemRequire20M;
++		prCmdContent->ucMemRow0 = prTxBfPfmuStaInfo->ucMemRow0;
++		prCmdContent->ucMemCol0 = prTxBfPfmuStaInfo->ucMemCol0;
++		prCmdContent->ucMemRow1 = prTxBfPfmuStaInfo->ucMemRow1;
++		prCmdContent->ucMemCol1 = prTxBfPfmuStaInfo->ucMemCol1;
++		prCmdContent->ucMemRow2 = prTxBfPfmuStaInfo->ucMemRow2;
++		prCmdContent->ucMemCol2 = prTxBfPfmuStaInfo->ucMemCol2;
++		prCmdContent->ucMemRow3 = prTxBfPfmuStaInfo->ucMemRow3;
++		prCmdContent->ucMemCol3 = prTxBfPfmuStaInfo->ucMemCol3;
++		prCmdContent->u2SmartAnt = prTxBfPfmuStaInfo->u2SmartAnt;
++		prCmdContent->ucSEIdx = prTxBfPfmuStaInfo->ucSEIdx;
++		prCmdContent->uciBfTimeOut = prTxBfPfmuStaInfo->uciBfTimeOut;
++		prCmdContent->uciBfDBW = prTxBfPfmuStaInfo->uciBfDBW;
++		prCmdContent->uciBfNcol = prTxBfPfmuStaInfo->uciBfNcol;
++		prCmdContent->uciBfNrow = prTxBfPfmuStaInfo->uciBfNrow;
+ 	}
+ 
+ 	prCmdContent->ucStaIndex = prStaRec->ucIndex;
+diff --git a/gen4m/mgmt/mscs.c b/gen4m/mgmt/mscs.c
+index 3c67366..0b66a6f 100644
+--- a/gen4m/mgmt/mscs.c
++++ b/gen4m/mgmt/mscs.c
+@@ -129,7 +129,9 @@ void mscsAddFiveTuple(struct ADAPTER *prAdapter,
+ 		DBGLOG(TX, WARN, "No memory for 5 tuple\n");
+ 		return;
+ 	}
+-	kalMemCopy(&prEntry->u4SrcIp, prTargetTuple, LEN_OF_FIVE_TUPLE);
++	static_assert(offsetofend(struct MSCS_FIVE_TUPLE_T, ucProtocol) -
++		      offsetof(struct MSCS_FIVE_TUPLE_T, tuple) == LEN_OF_FIVE_TUPLE);
++	kalMemCopy(&prEntry->tuple, prTargetTuple, LEN_OF_FIVE_TUPLE);
+ 	LINK_INSERT_TAIL(prMonitorList, &prEntry->rLinkEntry);
+ }
+ 
+@@ -263,7 +265,9 @@ void mscsAddTcpForMonitor(struct ADAPTER *prAdapter,
+ 		DBGLOG(TX, WARN, "No memory for TCP Monitor\n");
+ 		return;
+ 	}
+-	kalMemCopy(&prEntry->u4SrcIp, prTargetTuple, LEN_OF_TCP_INFO);
++	static_assert(offsetofend(struct MSCS_TCP_INFO_T, ucFlag) -
++		      offsetof(struct MSCS_TCP_INFO_T, tuple) == LEN_OF_TCP_INFO);
++	kalMemCopy(&prEntry->tuple, prTargetTuple, LEN_OF_TCP_INFO);
+ 	LINK_INSERT_TAIL(prMonitorList, &prEntry->rLinkEntry);
+ }
+ 
+@@ -673,7 +677,7 @@ uint32_t mscsRequest(struct ADAPTER *prAdapter,
+ 	if (u4Status == WLAN_STATUS_SUCCESS) {
+ 		DBGLOG(TX, TRACE, "[F] add 5-tuple\n");
+ 		/* pucTargetFiveTuple = GET_SRC_IP_BY_IE(pucTCLAS);  */
+-		kalMemCopy(&rTargetFiveTuple.u4SrcIp,
++		kalMemCopy(&rTargetFiveTuple.tuple,
+ 			GET_SRC_IP_BY_IE(pucTCLAS), 12);
+ 		rTargetFiveTuple.ucProtocol = GET_PROTOCOL_BY_IE(pucTCLAS);
+ 		DBGLOG_MEM8(TX, TRACE, &rTargetFiveTuple.u4SrcIp,
 diff --git a/gen4m/mgmt/p2p_func.c b/gen4m/mgmt/p2p_func.c
 index e81d6d8..8132657 100644
 --- a/gen4m/mgmt/p2p_func.c
@@ -123,6 +422,73 @@ index e81d6d8..8132657 100644
  	default:
  		break;
  	}
+diff --git a/gen4m/mgmt/rlm_domain.c b/gen4m/mgmt/rlm_domain.c
+index c69136e..14ef613 100644
+--- a/gen4m/mgmt/rlm_domain.c
++++ b/gen4m/mgmt/rlm_domain.c
+@@ -3594,6 +3594,9 @@ rlmDomainBuildCmdByDefaultTable(struct CMD_SET_COUNTRY_CHANNEL_POWER_LIMIT
+ 	struct CMD_CHANNEL_POWER_LIMIT *prPwrLimit = NULL;
+ 	struct CMD_CHANNEL_POWER_LIMIT_HE *prPwrLmtHE = NULL;
+ 	struct CMD_CHANNEL_POWER_LIMIT_HE_BW160 *prPwrLmtHEBW160 = NULL;
++	static_assert(sizeof(prPwrLimit->limits) == PWR_LIMIT_NUM);
++	static_assert(sizeof(prPwrLmtHE->limits) == PWR_LIMIT_HE_NUM);
++	static_assert(sizeof(prPwrLmtHEBW160->limits) == PWR_LIMIT_HE_BW160_NUM);
+ #if (CFG_SUPPORT_PWR_LIMIT_EHT == 1)
+ 	struct CMD_CHANNEL_POWER_LIMIT_EHT *prPwrLmtEHT = NULL;
+ #endif /* CFG_SUPPORT_PWR_LIMIT_EHT */
+@@ -3704,13 +3707,13 @@ rlmDomainBuildCmdByDefaultTable(struct CMD_SET_COUNTRY_CHANNEL_POWER_LIMIT
+ 						& BIT(u1PwrIdx)) == 0) {
+ 
+ 				if (eType == PWR_LIMIT_TYPE_COMP_11AX)
+-					kalMemSet(&prPwrLmtHE->cPwrLimitRU26L,
++					kalMemSet(&prPwrLmtHE->limits,
+ 						cLmtBand,
+ 						PWR_LIMIT_HE_NUM);
+ 				else if (eType ==
+ 					PWR_LIMIT_TYPE_COMP_11AX_BW160)
+ 					kalMemSet(
+-					  &prPwrLmtHEBW160->cPwrLimitRU26L,
++					  &prPwrLmtHEBW160->limits,
+ 					  cLmtBand,
+ 					  PWR_LIMIT_HE_BW160_NUM);
+ #if (CFG_SUPPORT_PWR_LIMIT_EHT == 1)
+@@ -3756,10 +3759,10 @@ rlmDomainBuildCmdByDefaultTable(struct CMD_SET_COUNTRY_CHANNEL_POWER_LIMIT
+ 				else if (eType == PWR_LIMIT_TYPE_COMP_11AC ||
+ 					eType == PWR_LIMIT_TYPE_COMP_11AC_V2)
+ #if (CFG_SUPPORT_DYNA_TX_PWR_CTRL_11AC_V2_SETTING == 1)
+-					kalMemSet(&prPwrLimit->cPwrLimitCCK_L,
++					kalMemSet(&prPwrLimit->limits,
+ 						cLmtBand, PWR_LIMIT_NUM);
+ #else
+-					kalMemSet(&prPwrLimit->cPwrLimitCCK,
++					kalMemSet(&prPwrLimit->limits,
+ 						cLmtBand, PWR_LIMIT_NUM);
+ #endif
+ 
+@@ -4304,11 +4307,11 @@ void rlmDomainCopyFromConfigTable(struct CMD_CHANNEL_POWER_LIMIT *prCmdPwrLimit,
+ 
+ 
+ #if (CFG_SUPPORT_DYNA_TX_PWR_CTRL_11AC_V2_SETTING == 1)
+-	kalMemCopy(&prCmdPwrLimit->cPwrLimitCCK_L,
++	kalMemCopy(&prCmdPwrLimit->limits,
+ 		   &prPwrLimitConfig->aucPwrLimit[0],
+ 		   PWR_LIMIT_NUM);
+ #else
+-	kalMemCopy(&prCmdPwrLimit->cPwrLimitCCK,
++	kalMemCopy(&prCmdPwrLimit->limits,
+ 		   &prPwrLimitConfig->aucPwrLimit[0],
+ 		   PWR_LIMIT_NUM);
+ #endif /* CFG_SUPPORT_DYNA_TX_PWR_CTRL_11AC_V2_SETTING */
+@@ -5510,6 +5513,9 @@ rlmDomainSendTxPwrLimitPerRateCmd_6G(struct ADAPTER *prAdapter,
+ 		return;
+ 	}
+ 
++	static_assert(offsetof(struct CMD_SET_TXPOWER_COUNTRY_TX_POWER_LIMIT_PER_RATE,
++			       rChannelPowerLimit) ==
++		      sizeof(struct CMD_SET_TXPOWER_COUNTRY_TX_POWER_LIMIT_PER_RATE));
+ 	/*initialize tx pwr table*/
+ 	kalMemSet(prTxPwrLimitPerRateCmd_6G->rChannelPowerLimit, MAX_TX_POWER,
+ 		ch_cnt * u4ChPwrLimitSize);
 diff --git a/gen4m/mgmt/scan.c b/gen4m/mgmt/scan.c
 index f80aa3f..59db9e4 100644
 --- a/gen4m/mgmt/scan.c
@@ -136,6 +502,24 @@ index f80aa3f..59db9e4 100644
  	case BSS_TYPE_INFRASTRUCTURE:
  		/* fall through */
  	case BSS_TYPE_BOW_DEVICE:
+diff --git a/gen4m/mgmt/scan_fsm.c b/gen4m/mgmt/scan_fsm.c
+index 8dddc59..8b15932 100644
+--- a/gen4m/mgmt/scan_fsm.c
++++ b/gen4m/mgmt/scan_fsm.c
+@@ -831,9 +831,10 @@ void scnFsmHandleScanMsgV2(struct ADAPTER *prAdapter,
+ 	prScanParam->eMsgId = prScanReqMsg->rMsgHdr.eMsgId;
+ 	prScanParam->fgIsScanV2 = TRUE;
+ 
+-	kalMemCopy(&prScanParam->aucBSSID[0][0],
+-		&prScanReqMsg->aucExtBssid[0][0],
+-		CFG_SCAN_OOB_MAX_NUM * MAC_ADDR_LEN);
++	static_assert(sizeof(prScanParam->aucBSSID) ==
++		      sizeof(prScanReqMsg->aucExtBssid));
++	kalMemCopy(prScanParam->aucBSSID, prScanReqMsg->aucExtBssid,
++		   sizeof(prScanParam->aucBSSID));
+ 
+ #if CFG_MTK_FPGA_PLATFORM
+ 	prScanParam->ucChannelListNum = ARRAY_SIZE(ch_list);
 diff --git a/gen4m/mgmt/stats.c b/gen4m/mgmt/stats.c
 index 116d56f..6623db5 100644
 --- a/gen4m/mgmt/stats.c
@@ -338,6 +722,65 @@ index f0ebde2..431ddf6 100644
  		case NET_CREATE_FAIL:
  		/* fallthrough */
  		case BUS_INIT_FAIL:
+diff --git a/gen4m/os/linux/gl_kal.c b/gen4m/os/linux/gl_kal.c
+index 5b72a66..be23cea 100644
+--- a/gen4m/os/linux/gl_kal.c
++++ b/gen4m/os/linux/gl_kal.c
+@@ -7704,9 +7704,19 @@ kalSetNetAddress(struct GLUE_INFO *prGlueInfo,
+ 	uint32_t u4Len = OFFSET_OF(struct
+ 				   PARAM_NETWORK_ADDRESS_LIST, arAddress);
+ 	struct PARAM_NETWORK_ADDRESS_LIST *prParamNetAddrList;
+-	struct PARAM_NETWORK_ADDRESS *prParamNetAddr;
++	struct address_record {
++		uint16_t u2AddressLength;
++		uint16_t u2AddressType;
++		uint8_t aucAddress[];
++	} *prParamNetAddr;
+ 	uint32_t i, u4AddrLen;
+ 
++	static_assert(sizeof(struct address_record) ==
++		      offsetof(struct PARAM_NETWORK_ADDRESS, aucAddress));
++	if (u4NumIPv4Addr > CFG_PF_ARP_NS_MAX_NUM ||
++	    u4NumIPv6Addr > CFG_PF_ARP_NS_MAX_NUM - u4NumIPv4Addr ||
++	    (u4NumIPv4Addr && !pucIPv4Addr) || (u4NumIPv6Addr && !pucIPv6Addr))
++		return;
+ 	/* 4 <1> Calculate buffer size */
+ 	/* IPv4 */
+ 	u4Len += (((sizeof(struct PARAM_NETWORK_ADDRESS) - 1) +
+@@ -7726,6 +7736,7 @@ kalSetNetAddress(struct GLUE_INFO *prGlueInfo,
+ 		return;
+ 	}
+ 	/* 4 <3> Fill up network address */
++	kalMemZero(prParamNetAddrList, u4Len);
+ 	prParamNetAddrList->u2AddressType =
+ 		PARAM_PROTOCOL_ID_TCP_IP;
+ 	prParamNetAddrList->u4AddressCount = 0;
+@@ -7733,14 +7744,14 @@ kalSetNetAddress(struct GLUE_INFO *prGlueInfo,
+ 
+ 	/* 4 <3.1> Fill up IPv4 address */
+ 	u4AddrLen = IPV4_ADDR_LEN;
+-	prParamNetAddr = prParamNetAddrList->arAddress;
++	prParamNetAddr = (struct address_record *)prParamNetAddrList->arAddress;
+ 	for (i = 0; i < u4NumIPv4Addr; i++) {
+ 		prParamNetAddr->u2AddressType = PARAM_PROTOCOL_ID_TCP_IP;
+ 		prParamNetAddr->u2AddressLength = u4AddrLen;
+ 		kalMemCopy(prParamNetAddr->aucAddress,
+ 			&pucIPv4Addr[i*u4AddrLen*2], u4AddrLen*2);
+ 
+-		prParamNetAddr = (struct PARAM_NETWORK_ADDRESS *)
++		prParamNetAddr = (struct address_record *)
+ 			((unsigned long) prParamNetAddr +
+ 			(unsigned long) (u4AddrLen*2 +
+ 			OFFSET_OF(struct PARAM_NETWORK_ADDRESS, aucAddress)));
+@@ -7755,7 +7766,7 @@ kalSetNetAddress(struct GLUE_INFO *prGlueInfo,
+ 		kalMemCopy(prParamNetAddr->aucAddress,
+ 			   &pucIPv6Addr[i * u4AddrLen], u4AddrLen);
+ 
+-		prParamNetAddr = (struct PARAM_NETWORK_ADDRESS *) ((
++		prParamNetAddr = (struct address_record *) ((
+ 			unsigned long) prParamNetAddr + (unsigned long) (
+ 			u4AddrLen + OFFSET_OF(
+ 			struct PARAM_NETWORK_ADDRESS, aucAddress)));
 diff --git a/gen4m/os/linux/gl_p2p_cfg80211.c b/gen4m/os/linux/gl_p2p_cfg80211.c
 index 8492428..39b350a 100644
 --- a/gen4m/os/linux/gl_p2p_cfg80211.c
