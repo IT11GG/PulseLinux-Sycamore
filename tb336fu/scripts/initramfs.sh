@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-W=${W:-/var/tmp/pulse-tb336fu-2a}
+W=${W:?private workspace required}
 cdroot="$PWD"
 mkdir -p "$W/ram"
 cd "$W/ram"

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 T=$(cd "$(dirname "$0")/.." && pwd)
-W=${W:-/var/tmp/pulse-tb336fu-2a}
+W=${W:?private workspace required}
 K="$W/kernel"
 export ARCH=arm64 LLVM=1 KBUILD_BUILD_USER=pulse KBUILD_BUILD_HOST=offline KBUILD_BUILD_TIMESTAMP='2026-12-26 00:00:00 UTC'
 export PATH="$W/env/bin:$PATH"

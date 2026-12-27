@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-G=${W:-/var/tmp/pulse-tb336fu-2a}/phase2c/graphics
+G=${W:?private workspace required}/phase2c/graphics
 mkdir -p "$G"/{lists/partial,archives/partial,root}
 cd "$G"
 if ! command -v qemu-aarch64-static >/dev/null; then

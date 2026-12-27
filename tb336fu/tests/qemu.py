@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-w = pathlib.Path(os.environ.get('W', '/var/tmp/pulse-tb336fu-2a'))
+w = pathlib.Path(os.environ.get("W","."))
 cmd = ['qemu-system-aarch64', '-machine', 'virt,gic-version=3', '-cpu', 'cortex-a76',
        '-m', '512M', '-smp', '2', '-nodefaults', '-no-reboot', '-display', 'none',
        '-serial', 'stdio', '-monitor', 'none', '-nic', 'none', '-accel', 'tcg',

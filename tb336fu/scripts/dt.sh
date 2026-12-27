@@ -1,15 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-W=${W:-/var/tmp/pulse-tb336fu-2a}
+W=${W:?private workspace required}
 K="$W/kernel"
 exec 9>"$W/dt.lock"
 flock 9
-md="$K/arch/arm64/boot/dts/mediatek"
 schema="$K/Documentation/devicetree/bindings/arm/mediatek.yaml"
-grep -q 'lenovo,tb336fu' "$schema" || sed -i '/- lenovo,sycamore$/a\              - lenovo,tb336fu' "$schema"
-grep -q 'mt6835-lenovo-tb336fu.dtb' "$md/Makefile" || sed -i '/mt6835-lenovo-sycamore.dtb/a dtb-$(CONFIG_ARCH_MEDIATEK) += mt6835-lenovo-tb336fu.dtb' "$md/Makefile"
-cmp -s dt/*.dts "$md/mt6835-lenovo-tb336fu.dts" || cp dt/*.dts "$md/"
 export PATH="$W/env/bin:$PATH" ARCH=arm64 LLVM=1
 m=(make -C "$K" O="$W/schema" -j4)
 "${m[@]}" KCONFIG_ALLCONFIG="$PWD/config/tb336fu_minimal.config" allnoconfig

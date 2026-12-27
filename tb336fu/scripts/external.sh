@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-W=${W:-/var/tmp/pulse-tb336fu-2a}
+W=${W:?private workspace required}
 mkdir -p "$W/ext"
 cp src/* "$W/ext/"
 make -C "$W/kernel" ARCH=arm64 LLVM=1 O="$W/tb336fu_development" M="$W/ext" W=1 modules

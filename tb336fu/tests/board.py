@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 import json,os,pathlib,re,subprocess
-w=pathlib.Path(os.environ.get('W','/var/tmp/pulse-tb336fu-2a'))
+w=pathlib.Path(os.environ["W"])
 root=pathlib.Path(__file__).resolve().parents[1]
 stock=json.loads((root/'hardware/stock.json').read_text())
 dt=w/'schema/arch/arm64/boot/dts/mediatek/mt6835-lenovo-tb336fu.dtb'

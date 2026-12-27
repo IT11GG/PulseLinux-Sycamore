@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
-cd "${W:-/var/tmp/pulse-tb336fu-2a}/phase2c/graphics"
+cd "${W:?private workspace required}/phase2c/graphics"
 q=$(command -v qemu-aarch64-static || echo "$PWD/host/usr/bin/qemu-aarch64-static")
 r=$PWD/root
 l=$r/usr/lib/aarch64-linux-gnu

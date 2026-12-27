@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-W=${W:-/var/tmp/pulse-tb336fu-2a}
+W=${W:?private workspace required}
 gcc -Isrc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tests/host.c -o "$W/host-test"
 "$W/host-test"
 clang --analyze -Isrc tests/host.c -o "$W/host.plist"

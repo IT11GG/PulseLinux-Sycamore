@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-W=${W:-/var/tmp/pulse-tb336fu-2a}
+W=${W:?private workspace required}
 S=$W/phase2b/sparse-src
 ref=56b9aef7e92602dceb11a8d9e4f17026405edb79
 if [[ ! -d $S ]]; then

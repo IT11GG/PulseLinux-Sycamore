@@ -4,7 +4,7 @@
 import re,hashlib,sys,subprocess,os,tempfile,struct,json
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-src=Path(os.environ.get('W','/var/tmp/pulse-tb336fu-2a'))/'kernel/drivers/gpu/drm/panel/panel-himax-hx83102.c'
+src=Path(os.environ["W"])/'kernel/drivers/gpu/drm/panel/panel-himax-hx83102.c'
 def digest(packets):
     return hashlib.sha256(b''.join(bytes([len(p)])+p for p in packets)).hexdigest()
 def commands():

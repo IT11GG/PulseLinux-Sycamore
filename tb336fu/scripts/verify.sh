@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+K="$W/kernel"
+R="$W/phase2c/clean"
+S="$W/phase2b/sparse-src"
+check() {
+    test "$(git -C "$1" rev-parse "$2")" = "$3"
+    if [[ $mode == clean || $1 == "$K" ]]; then
+        git -C "$1" ls-files --others | LC_ALL=C sort >"$W/other"
+        if [[ $1 == "$K" ]]; then
+            printf '%s\n' arch/arm64/boot/dts/mediatek/mt6835-lenovo-tb336fu.dts lib/kunit/pulse_test.c lib/kunit/sycamore.h | cmp - "$W/other"
+        else
+            test ! -s "$W/other"
+        fi
+    fi
+}
+mode=$1
+check "$K" HEAD 42f8bad04d3e208a652621088b6f6c25a7588664
+check "$S" HEAD 56b9aef7e92602dceb11a8d9e4f17026405edb79
+git -C "$S" diff --exit-code HEAD
+git -C "$K" diff HEAD | sha256sum | grep '^b115c5840141bfa6f843c74c6c7eb7bb383053da30998b91fe09b7d5421e659c '
+cmp tests/pulse_test.c "$K/lib/kunit/pulse_test.c"
+cmp src/sycamore.h "$K/lib/kunit/sycamore.h"
+cmp dt/*.dts "$K/arch/arm64/boot/dts/mediatek/mt6835-lenovo-tb336fu.dts"
+if [[ $RADIO == 1 ]]; then
+    check "$R" HEAD^{tree} 09a806bc6e0ea3238a65837e88fbf3f9cac330e3
+    git -C "$R" diff HEAD | cmp - hardware/connsys.patch
+fi
