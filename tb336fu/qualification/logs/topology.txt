@@ -1,0 +1,20 @@
+4096
+/sys/block/sda ../devices/platform/soc/112b0000.ufshci/host0/target0:0:0/0:0:0:0/block/sda
+/sys/block/sdb ../devices/platform/soc/112b0000.ufshci/host0/target0:0:0/0:0:0:1/block/sdb
+/sys/block/sdc ../devices/platform/soc/112b0000.ufshci/host0/target0:0:0/0:0:0:2/block/sdc
+/dev/block/by-name/preloader_a /dev/block/mmcblk0boot0
+/dev/block/by-name/preloader_b /dev/block/mmcblk0boot1
+/dev/block/by-name/preloader_emmc_a /dev/block/by-name/preloader_a
+/dev/block/by-name/preloader_emmc_b /dev/block/by-name/preloader_b
+/dev/block/by-name/preloader_raw_a /dev/block/mapper/pl_a
+/dev/block/by-name/preloader_raw_b /dev/block/mapper/pl_b
+/dev/block/by-name/preloader_ufs_a /dev/block/by-name/preloader_a
+/dev/block/by-name/preloader_ufs_b /dev/block/by-name/preloader_b
+/dev/block/mmcblk0boot0 /dev/block/sda
+/dev/block/mmcblk0boot1 /dev/block/sdb
+OTA service state tokens
+end
+android.hardware.boot@1.0::IBootControl/default
+android.hardware.boot@1.1::IBootControl/default
+android.hardware.boot@1.2::IBootControl/default
+end

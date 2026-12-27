@@ -1,0 +1,260 @@
+ro.product.model=TB336FU
+ro.build.version.incremental=TB336FU_ROW_OPEN_USER_M1317.3_W_ZUI_17.5.10.321_ST_260804
+ro.build.version.release=16
+ro.boot.slot_suffix=_b
+ro.boot.flash.locked=1
+ro.boot.verifiedbootstate=green
+ro.boot.vbmeta.device_state=locked
+ro.virtual_ab.enabled=true
+ro.virtual_ab.compression.enabled=true
+init.svc.update_engine=running
+ro.boot.boot_devices=bootdevice, soc/112b0000.ufshci, 112b0000.ufshci
+sys.boot_completed=1
+ro.boot.snapshot_merge_status=
+node boot_a sdc29
+cat: /sys/class/block/sdc29/start: Permission denied
+cat: /sys/class/block/sdc29/size: Permission denied
+blockdev: /dev/block/by-name/boot_a: Permission denied
+node boot_b sdc53
+cat: /sys/class/block/sdc53/start: Permission denied
+cat: /sys/class/block/sdc53/size: Permission denied
+blockdev: /dev/block/by-name/boot_b: Permission denied
+node vendor_boot_a sdc30
+cat: /sys/class/block/sdc30/start: Permission denied
+cat: /sys/class/block/sdc30/size: Permission denied
+blockdev: /dev/block/by-name/vendor_boot_a: Permission denied
+node vendor_boot_b sdc54
+cat: /sys/class/block/sdc54/start: Permission denied
+cat: /sys/class/block/sdc54/size: Permission denied
+blockdev: /dev/block/by-name/vendor_boot_b: Permission denied
+node init_boot_a sdc31
+cat: /sys/class/block/sdc31/start: Permission denied
+cat: /sys/class/block/sdc31/size: Permission denied
+blockdev: /dev/block/by-name/init_boot_a: Permission denied
+node init_boot_b sdc61
+cat: /sys/class/block/sdc61/start: Permission denied
+cat: /sys/class/block/sdc61/size: Permission denied
+blockdev: /dev/block/by-name/init_boot_b: Permission denied
+node dtbo_a sdc32
+cat: /sys/class/block/sdc32/start: Permission denied
+cat: /sys/class/block/sdc32/size: Permission denied
+blockdev: /dev/block/by-name/dtbo_a: Permission denied
+node dtbo_b sdc58
+cat: /sys/class/block/sdc58/start: Permission denied
+cat: /sys/class/block/sdc58/size: Permission denied
+blockdev: /dev/block/by-name/dtbo_b: Permission denied
+node vbmeta_a sdc7
+cat: /sys/class/block/sdc7/start: Permission denied
+cat: /sys/class/block/sdc7/size: Permission denied
+blockdev: /dev/block/by-name/vbmeta_a: Permission denied
+node vbmeta_b sdc10
+cat: /sys/class/block/sdc10/start: Permission denied
+cat: /sys/class/block/sdc10/size: Permission denied
+blockdev: /dev/block/by-name/vbmeta_b: Permission denied
+node vbmeta_system_a sdc8
+cat: /sys/class/block/sdc8/start: Permission denied
+cat: /sys/class/block/sdc8/size: Permission denied
+blockdev: /dev/block/by-name/vbmeta_system_a: Permission denied
+node vbmeta_system_b sdc11
+cat: /sys/class/block/sdc11/start: Permission denied
+cat: /sys/class/block/sdc11/size: Permission denied
+blockdev: /dev/block/by-name/vbmeta_system_b: Permission denied
+node vbmeta_vendor_a sdc9
+cat: /sys/class/block/sdc9/start: Permission denied
+cat: /sys/class/block/sdc9/size: Permission denied
+blockdev: /dev/block/by-name/vbmeta_vendor_a: Permission denied
+node vbmeta_vendor_b sdc12
+cat: /sys/class/block/sdc12/start: Permission denied
+cat: /sys/class/block/sdc12/size: Permission denied
+blockdev: /dev/block/by-name/vbmeta_vendor_b: Permission denied
+node metadata sdc13
+cat: /sys/class/block/sdc13/start: Permission denied
+cat: /sys/class/block/sdc13/size: Permission denied
+blockdev: /dev/block/by-name/metadata: Permission denied
+node super sdc62
+cat: /sys/class/block/sdc62/start: Permission denied
+cat: /sys/class/block/sdc62/size: Permission denied
+blockdev: /dev/block/by-name/super: Permission denied
+node userdata sdc69
+cat: /sys/class/block/sdc69/start: Permission denied
+cat: /sys/class/block/sdc69/size: Permission denied
+blockdev: /dev/block/by-name/userdata: Permission denied
+node lk_a sdc28
+cat: /sys/class/block/sdc28/start: Permission denied
+cat: /sys/class/block/sdc28/size: Permission denied
+blockdev: /dev/block/by-name/lk_a: Permission denied
+node lk_b sdc52
+cat: /sys/class/block/sdc52/start: Permission denied
+cat: /sys/class/block/sdc52/size: Permission denied
+blockdev: /dev/block/by-name/lk_b: Permission denied
+node preloader_a mmcblk0boot0
+cat: /sys/class/block/mmcblk0boot0/start: No such file or directory
+cat: /sys/class/block/mmcblk0boot0/size: No such file or directory
+blockdev: /dev/block/by-name/preloader_a: Permission denied
+node preloader_b mmcblk0boot1
+cat: /sys/class/block/mmcblk0boot1/start: No such file or directory
+cat: /sys/class/block/mmcblk0boot1/size: No such file or directory
+blockdev: /dev/block/by-name/preloader_b: Permission denied
+disk sda
+cat: /sys/block/sda/size: Permission denied
+cat: /sys/block/sda/queue/logical_block_size: Permission denied
+cat: /sys/block/sda/device/lun: Permission denied
+disk sdb
+cat: /sys/block/sdb/size: Permission denied
+cat: /sys/block/sdb/queue/logical_block_size: Permission denied
+cat: /sys/block/sdb/device/lun: Permission denied
+disk sdc
+cat: /sys/block/sdc/size: Permission denied
+cat: /sys/block/sdc/queue/logical_block_size: Permission denied
+cat: /sys/block/sdc/device/lun: Permission denied
+head: /proc/partitions: Permission denied
+bootctl absent
+snapshotctl absent
+update_engine_client absent
+  android.os.UpdateEngineService
+  android.os.UpdateEngineStableService
+  network_time_update_service
+  otadexopt
+  reboot_readiness
+  statsbootstrap
+  system_update
+  updatelock
+  webviewupdate
+package:com.zui.keyboardupdate
+package:com.zui.keyboardupdate.olympia
+package:com.lenovo.ota
+    versionCode=999001002 minSdk=26 targetSdk=35
+    versionName=V9.2.1.260622
+android.os.UpdateEngineService
+FAILED_TRANSACTION
+android.os.UpdateEngineStableService
+FAILED_TRANSACTION
+system_update
+logcat recognized states
+odm_dlkm_b-cow
+product_b-cow
+system_b-cow
+LP 0
+Metadata size: 1976 bytes
+Metadata max size: 65536 bytes
+Metadata slot count: 3
+Header flags: virtual_ab_device
+  Name: odm_dlkm_a-cow
+  Name: product_a-cow
+  Name: system_a-cow
+  Name: system_dlkm_a-cow
+  Name: system_ext_a-cow
+  Partition name: super
+  Size: 11811160064 bytes
+  Flags: none
+  Maximum size: 0 bytes
+  Flags: none
+  Maximum size: 11809062912 bytes
+  Flags: none
+  Name: cow
+  Maximum size: 0 bytes
+  Flags: none
+LP 1
+Metadata size: 1944 bytes
+Metadata max size: 65536 bytes
+Metadata slot count: 3
+Header flags: virtual_ab_device
+  Name: odm_dlkm_b-cow
+  Name: product_b-cow
+  Name: system_b-cow
+  Partition name: super
+  Size: 11811160064 bytes
+  Flags: none
+  Maximum size: 0 bytes
+  Flags: none
+  Maximum size: 11809062912 bytes
+  Flags: none
+  Name: cow
+  Maximum size: 0 bytes
+  Flags: none
+MemTotal:        7995020 kB
+CmaTotal:         475136 kB
+Node 0, zone    DMA32
+        spanned  786432
+        present  786432
+        managed  735475
+        cma      4096
+  start_pfn:           262144
+Node 0, zone   Normal
+        spanned  1310720
+        present  1310720
+        managed  1263280
+        cma      114688
+  start_pfn:           1048576
+Node 0, zone  Movable
+        spanned  0
+        present  0
+        managed  0
+        cma      0
+memory/reg
+od: memory/reg: Permission denied
+memory/mblock_info
+od: memory/mblock_info: Permission denied
+reserved-memory/mblock-1-aee_debug_kinfo/reg
+od: reserved-memory/mblock-1-aee_debug_kinfo/reg: Permission denied
+reserved-memory/mblock-10-atf-log-reserved/reg
+od: reserved-memory/mblock-10-atf-log-reserved/reg: Permission denied
+reserved-memory/mblock-11-framebuffer/reg
+od: reserved-memory/mblock-11-framebuffer/reg: Permission denied
+reserved-memory/mblock-12-me_cmdq_reserved/reg
+od: reserved-memory/mblock-12-me_cmdq_reserved/reg: Permission denied
+reserved-memory/mblock-13-gz/reg
+od: reserved-memory/mblock-13-gz/reg: Permission denied
+reserved-memory/mblock-14-platform_mtksmmu_protpgd/reg
+od: reserved-memory/mblock-14-platform_mtksmmu_protpgd/reg: Permission denied
+reserved-memory/mblock-15-unmap2/reg
+od: reserved-memory/mblock-15-unmap2/reg: Permission denied
+reserved-memory/mblock-16-gz-log/reg
+od: reserved-memory/mblock-16-gz-log/reg: Permission denied
+reserved-memory/mblock-17-SSPM-reserved/reg
+od: reserved-memory/mblock-17-SSPM-reserved/reg: Permission denied
+reserved-memory/mblock-18-MCUPM-reserved/reg
+od: reserved-memory/mblock-18-MCUPM-reserved/reg: Permission denied
+reserved-memory/mblock-19-tee-secmem/reg
+od: reserved-memory/mblock-19-tee-secmem/reg: Permission denied
+reserved-memory/mblock-2-pstore/reg
+od: reserved-memory/mblock-2-pstore/reg: Permission denied
+reserved-memory/mblock-20-tee-reserved/reg
+od: reserved-memory/mblock-20-tee-reserved/reg: Permission denied
+reserved-memory/mblock-21-security_tee_log/reg
+od: reserved-memory/mblock-21-security_tee_log/reg: Permission denied
+reserved-memory/mblock-22-security_tee_ree/reg
+od: reserved-memory/mblock-22-security_tee_ree/reg: Permission denied
+reserved-memory/mblock-23-crypto_hw/reg
+od: reserved-memory/mblock-23-crypto_hw/reg: Permission denied
+reserved-memory/mblock-24-platform-debug_dfdmcu_dump/reg
+od: reserved-memory/mblock-24-platform-debug_dfdmcu_dump/reg: Permission denied
+reserved-memory/mblock-25-me_GPUEB_SHARED/reg
+od: reserved-memory/mblock-25-me_GPUEB_SHARED/reg: Permission denied
+reserved-memory/mblock-26-SCP-reserved/reg
+od: reserved-memory/mblock-26-SCP-reserved/reg: Permission denied
+reserved-memory/mblock-27-reserve-memory-scp_share/reg
+od: reserved-memory/mblock-27-reserve-memory-scp_share/reg: Permission denied
+reserved-memory/mblock-28-me_vcp_reserved/reg
+od: reserved-memory/mblock-28-me_vcp_reserved/reg: Permission denied
+reserved-memory/mblock-29-sspm_ap-shared/reg
+od: reserved-memory/mblock-29-sspm_ap-shared/reg: Permission denied
+reserved-memory/mblock-3-minirdump/reg
+od: reserved-memory/mblock-3-minirdump/reg: Permission denied
+reserved-memory/mblock-30-consys_emi_reserved/reg
+od: reserved-memory/mblock-30-consys_emi_reserved/reg: Permission denied
+reserved-memory/mblock-31-shared-dma-pool_wifi-reserve-memory_dma/reg
+od: reserved-memory/mblock-31-shared-dma-pool_wifi-reserve-memory_dma/reg: Permission denied
+reserved-memory/mblock-4-BL31-reserved/reg
+od: reserved-memory/mblock-4-BL31-reserved/reg: Permission denied
+reserved-memory/mblock-5-aee_lk/reg
+od: reserved-memory/mblock-5-aee_lk/reg: Permission denied
+reserved-memory/mblock-6-dramc-rk0/reg
+od: reserved-memory/mblock-6-dramc-rk0/reg: Permission denied
+reserved-memory/mblock-7-dramc-rk1/reg
+od: reserved-memory/mblock-7-dramc-rk1/reg: Permission denied
+reserved-memory/mblock-8-emi_mbist_buf/reg
+od: reserved-memory/mblock-8-emi_mbist_buf/reg: Permission denied
+reserved-memory/mblock-9-log_store/reg
+od: reserved-memory/mblock-9-log_store/reg: Permission denied
+no readable FDT

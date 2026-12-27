@@ -1,0 +1,33 @@
+MATCH history.ini
+MATCH flash.xml
+MATCH lk.img
+MATCH MT6835_Android_scatter.t
+MATCH MT6835_Android_scatter.x
+MATCH super_empty.img
+MATCH option.ini
+MATCH Rescue.cmd
+MATCH usb_settings.xml
+project sycamore_row_wifi
+dagent DA_BR.bin
+scatter ../MT6835_Android_scatter.xml
+build_time 2026-08-04 21:16:35
+BOOTROM_VCOM 0E8D 0003
+PRELOADER_VCOM 0E8D 2000
+DA_VCOM 0E8D 2001
+SPFlashToolV6.exe True
+da.auth True
+firmware-upgrade True
+MT6835_Android_scatter.t plaintext partition_name False
+MT6835_Android_scatter.x plaintext partition_name False
+linux,initrd-start 0xa4331
+linux,initrd-end 0x9a467
+mblock_info 0xa2ff1
+setup_mem_property_use_mblock_info 0xa43b9
+/reserved-memory 0x9ed09
+ramoops.mem_address 0xa43ea
+mblock-reserved-memory is appended 0xb4a75
+LP geometry (65536, 3, 4096)
+LP super bytes 11811160064
+conditional MiB init 8 total 136 before overhead, spare 4
+conditional MiB init 12 total 140 before overhead, spare 0
+conditional MiB init 15 total 143 before overhead, spare -3

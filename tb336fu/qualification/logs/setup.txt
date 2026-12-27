@@ -1,0 +1,21 @@
+Type = PE
+Type = Nsis
+SubType = NSIS-3 Unicode BadCmd=13
+2025-07-14 03:22:40 .....       123784               Document/LicenseAgreement.pdf
+2026-12-15 23:49:00 .....     30760264               plugins/8ab04aa975e34f1ca4f9dc3a81374e2c/lenovo.mbg.service.lmsa.flash.dll
+2025-07-14 03:22:46 .....         9751               $APPDATA/LMSA/drivers/MTK_20240103/Android/android_winusb.inf
+2025-07-14 03:22:46 .....        17124               $APPDATA/LMSA/drivers/MTK_20240103/CDC/cdc-acm.inf
+2026-12-16 06:41:52          287364312    157955799  263 files
+stream bytes 287366816
+tb336fu 0 0
+sycamore_row_wifi 0 0
+mt6835 0 0
+zafr0462ua 0 0
+preloader 6 0
+bootrom 5 1
+spflashtool 2 4
+da_br.bin 0 0
+da.auth 0 0
+vid_0e8d&pid_2000 2 2
+vid_0e8d&pid_0003 2 1
+vid_0e8d&pid_2001 2 1
