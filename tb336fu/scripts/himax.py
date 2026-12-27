@@ -17,11 +17,31 @@ def validate(data):
         addr,size,pos=struct.unpack_from('<III',data,table+i*16)
         pad=addr%4 if i else 0
         require(size>0 and pad<=pos and pos+size<=len(data) and addr+size<=2**32)
-        if i==0: require(size<=131072 and size%4==0)
+        if i==0:
+            require(size<=131072 and size%4==0)
+            code=(addr,addr+size)
         else: blocks.append((addr-pad,addr+size))
-    require(max(b for a,b in blocks)-min(a for a,b in blocks)<=65536)
+    blocks.sort()
+    require(all(a[1]<=b[0] for a,b in zip(blocks,blocks[1:])))
+    start=blocks[0][0]
+    end=(blocks[-1][1]+3)&~3
+    require(end-start<=65536 and end<=2**32)
+    # Gaps are zero-filled and written too. Treat the entire transfer as occupied.
+    require(code[1]<=start or end<=code[0])
     return count
 class Format(unittest.TestCase):
+    def test_overlaps(self):
+        def image(code,a,b):
+            buf=bytearray(1200)
+            struct.pack_into('<II',buf,0,0xa00,1024)
+            for i,(addr,size) in enumerate([(code,4),a,b]):
+                struct.pack_into('<IIIB',buf,1024+i*16,addr,size,1100+8*i,3)
+            return buf
+        for args in [(0,(8,4),(8,4)), (0,(8,2),(10,2)), (8,(4,4),(16,4)),
+                     (0,(0,4),(8,4)), (10,(4,4),(8,1)), (0,(4,4),(65540,1))]:
+            self.assertRaises(ValueError,validate,image(*args))
+        self.assertEqual(validate(image(0,(8,4),(4,4))),3)
+        self.assertEqual(validate(image(0,(4,4),(65536,4))),3)
     def test_layout(self):
         data=bytearray(1200)
         struct.pack_into('<II',data,0,0xa00,1024)

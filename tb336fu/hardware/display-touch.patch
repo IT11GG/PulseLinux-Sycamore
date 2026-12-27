@@ -51,7 +51,7 @@ index d75465df3..1a4978cd1 100644
  	.data = &boe_nv110wum_desc
  	},
 diff --git a/drivers/input/touchscreen/himax_hx83102j.c b/drivers/input/touchscreen/himax_hx83102j.c
-index 88cc40248..1baa5e499 100644
+index 88cc40248..b96272277 100644
 --- a/drivers/input/touchscreen/himax_hx83102j.c
 +++ b/drivers/input/touchscreen/himax_hx83102j.c
 @@ -184,6 +184,8 @@ static int himax_bus_read(struct himax_ts *ts, u8 reg, u8 *buf, size_t len)
@@ -83,3 +83,41 @@ index 88cc40248..1baa5e499 100644
  		return -EINVAL;
  	part->sram_addr -= misalign;
  	part->offset -= misalign;
+@@ -637,9 +643,9 @@ static int himax_get_fw_part(struct himax_ts *ts, u32 table, unsigned int index,
+ static int himax_parse_fw(struct himax_ts *ts)
+ {
+ 	const struct firmware *fw = ts->fw;
+-	struct himax_fw_part part;
++	struct himax_fw_part part, prev;
+ 	u32 table = 0, start = U32_MAX;
+-	unsigned int count, i;
++	unsigned int count, i, j;
+ 	u64 end = 0;
+ 	size_t pos;
+ 	int ret;
+@@ -673,11 +679,24 @@ static int himax_parse_fw(struct himax_ts *ts)
+ 		if (ret)
+ 			return ret;
+ 
++		/* At most 254 config entries. Compare adjusted target spans. */
++		for (j = 1; j < i; j++) {
++			ret = himax_get_fw_part(ts, table, j, &prev);
++			if (ret)
++				return ret;
++			if (part.sram_addr < (u64)prev.sram_addr + prev.size &&
++			    prev.sram_addr < (u64)part.sram_addr + part.size)
++				return -EINVAL;
++		}
+ 		start = min(start, part.sram_addr);
+ 		end = max(end, (u64)part.sram_addr + part.size);
+ 	}
+ 
+-	if (end - start > HX_CFG_MAX)
++	/* The merged write includes gaps and trailing word padding. */
++	end = round_up(end, sizeof(u32));
++	if (end > (u64)U32_MAX + 1 || end - start > HX_CFG_MAX ||
++	    (start < (u64)ts->code.sram_addr + ts->code.size &&
++	     ts->code.sram_addr < end))
+ 		return -EINVAL;
+ 
+ 	/* The configuration pieces are merged into one image and written at once */

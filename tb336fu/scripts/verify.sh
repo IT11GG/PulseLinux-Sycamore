@@ -19,7 +19,7 @@ mode=$1
 check "$K" HEAD 42f8bad04d3e208a652621088b6f6c25a7588664
 check "$S" HEAD 56b9aef7e92602dceb11a8d9e4f17026405edb79
 git -C "$S" diff --exit-code HEAD
-git -C "$K" diff HEAD | sha256sum | grep '^b115c5840141bfa6f843c74c6c7eb7bb383053da30998b91fe09b7d5421e659c '
+git -C "$K" diff HEAD | sha256sum | grep '^2deaf5166d70f3a0d92590c186d8003b96853424b7f88e90c128e262f5caa68b '
 cmp tests/pulse_test.c "$K/lib/kunit/pulse_test.c"
 cmp src/sycamore.h "$K/lib/kunit/sycamore.h"
 cmp dt/*.dts "$K/arch/arm64/boot/dts/mediatek/mt6835-lenovo-tb336fu.dts"
