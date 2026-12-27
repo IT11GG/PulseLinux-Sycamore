@@ -256,10 +256,16 @@ index 116d56f..6623db5 100644
  	} else if (u2UdpSrcPort == UDP_PORT_DNS ||
  			u2UdpDstPort == UDP_PORT_DNS) {
 diff --git a/gen4m/nic/nic_rx.c b/gen4m/nic/nic_rx.c
-index 2220e91..8e10be5 100644
+index 2220e91..bbaf3a3 100644
 --- a/gen4m/nic/nic_rx.c
 +++ b/gen4m/nic/nic_rx.c
-@@ -2267,6 +2267,11 @@ void nicRxProcessRxReport(struct ADAPTER *prAdapter,
+@@ -2264,9 +2264,17 @@ void nicRxProcessRxReport(struct ADAPTER *prAdapter,
+ 	ASSERT(prAdapter);
+ 	ASSERT(prAdapter->prGlueInfo);
+ 
++	if (!prSwRfb || !prSwRfb->pucRecvBuff ||
++	    prSwRfb->u2RxByteCount < sizeof(*prRxRpt) + sizeof(prRxRpt->rRxvBlk[0]))
++		return;
  	prRxRpt = (struct HW_MAC_RX_REPORT *)prSwRfb->pucRecvBuff;
  	u2RxByteCntHw = RX_RPT_GET_RX_BYTE_COUNT(prRxRpt);
  	u2RxByteCntSw = RX_RPT_HDR_LEN + RX_RPT_USER_INFO_LEN;
@@ -705,9 +711,22 @@ index 3c467e4..fe4784a 100755
  		    &u4BufLen);
  	} else {
 diff --git a/gen4m/os/linux/hif/common/hal_pdma.c b/gen4m/os/linux/hif/common/hal_pdma.c
-index 633b5e0..dda4166 100644
+index 633b5e0..3371b02 100644
 --- a/gen4m/os/linux/hif/common/hal_pdma.c
 +++ b/gen4m/os/linux/hif/common/hal_pdma.c
+@@ -2272,10 +2272,10 @@ void halRxReceiveRFBs(struct ADAPTER *prAdapter, uint32_t u4Port,
+ 			pucBuf = prSwRfb->pucRecvBuff;
+ 			ASSERT(pucBuf);
+ 
+-			fgStatus = kalDevPortRead(prGlueInfo,
++			fgStatus = kalDevPortReadExtent(prGlueInfo,
+ 				u4Port, CFG_RX_MAX_PKT_SIZE,
+ 				pucBuf, CFG_RX_MAX_PKT_SIZE,
+-				FALSE);
++				FALSE, &prSwRfb->u2RxByteCount);
+ 		}
+ 		if (!fgStatus) {
+ 			QUEUE_INSERT_TAIL(prFreeSwRfbList, &prSwRfb->rQueEntry);
 @@ -3269,6 +3269,12 @@ enum ENUM_CMD_TX_RESULT halWpdmaWriteCmd(struct GLUE_INFO *prGlueInfo,
  
  	KAL_HIF_TXRING_LOCK(prTxRing);
@@ -721,15 +740,59 @@ index 633b5e0..dda4166 100644
  	u4TotalLen = prCmdInfo->u4TxdLen + prCmdInfo->u4TxpLen;
  #if (CFG_SUPPORT_CONNAC2X == 1 || CFG_SUPPORT_CONNAC3X == 1)
  	if (u4TotalLen > prChipInfo->cmd_max_pkt_size) {
+@@ -3320,10 +3326,12 @@ enum ENUM_CMD_TX_RESULT halWpdmaWriteCmd(struct GLUE_INFO *prGlueInfo,
+ 			prCmdInfo->pucTxd, prCmdInfo->u4TxdLen,
+ 			prCmdInfo->pucTxp, prCmdInfo->u4TxpLen);
+ 
+-	if (prMemOps->copyCmd &&
++	if (!prMemOps->copyCmd ||
+ 	    !prMemOps->copyCmd(prHifInfo, pTxCell, pucSrc,
+ 			       prCmdInfo->pucTxd, prCmdInfo->u4TxdLen,
+ 			       prCmdInfo->pucTxp, prCmdInfo->u4TxpLen)) {
++		pTxCell->pPacket = NULL;
++		pTxCell->pBuffer = NULL;
+ 		if (prMemOps->freeBuf)
+ 			prMemOps->freeBuf(pucSrc, u4TotalLen);
+ 		ASSERT(0);
 diff --git a/gen4m/os/linux/hif/common/hif_mem.c b/gen4m/os/linux/hif/common/hif_mem.c
-index 915fa30..fc70c62 100644
+index 915fa30..6832149 100644
 --- a/gen4m/os/linux/hif/common/hif_mem.c
 +++ b/gen4m/os/linux/hif/common/hif_mem.c
-@@ -511,6 +511,11 @@ bool halCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
+@@ -198,11 +198,12 @@ int halInitResvMem(struct platform_device *pdev)
+ 
+ static bool halAllocRsvMem(uint32_t u4Size, struct HIF_MEM *prMem)
+ {
+-	/* 8 bytes alignment */
+-	if (u4Size & 7)
+-		u4Size += 8 - (u4Size & 7);
++	if (!u4Size || u4Size > U32_MAX - 7 || !grMem.pucRsvMemVirBase)
++		return false;
++	u4Size = ALIGN(u4Size, 8);
+ 
+-	if ((grMem.u4Offset + u4Size) >= gWifiRsvMemSize) {
++	if (grMem.u4Offset >= gWifiRsvMemSize ||
++	    u4Size >= gWifiRsvMemSize - grMem.u4Offset) {
+ 		prMem->pa = 0;
+ 		prMem->va = NULL;
+ 		return false;
+@@ -492,6 +493,11 @@ void *halCopyPathAllocRxBuf(struct GL_HIF_INFO *prHifInfo,
+ 		return prDmaBuf->AllocVa;
+ 	}
+ 
++	/* Match the reservation policy before the first memset. */
++	if (prDmaBuf->AllocSize >
++	    ((u4Num == RX_RING_DATA0 || u4Num == RX_RING_DATA1 ||
++	      u4Num == RX_RING_DATA2) ? CFG_RX_MAX_PKT_SIZE : RX_BUFFER_AGGRESIZE))
++		return NULL;
+ 	prDmaBuf->AllocPa = grMem.rRxMemBuf[u4Num][u4Idx].pa;
+ 	prDmaBuf->AllocVa = grMem.rRxMemBuf[u4Num][u4Idx].va;
+ 	prDmaBuf->fgIsCopyPath = TRUE;
+@@ -511,6 +517,12 @@ bool halCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
  {
  	struct RTMP_DMABUF *prDmaBuf = &prTxCell->DmaBuf;
  
-+	if (!prDmaBuf->AllocVa || !pucSrc1 ||
++	if (prDmaBuf->AllocSize > HAL_TX_CMD_BUFF_SIZE ||
++	    !prDmaBuf->AllocVa || !pucSrc1 ||
 +	    (u4SrcLen2 && !pucSrc2) ||
 +	    u4SrcLen1 > prDmaBuf->AllocSize ||
 +	    u4SrcLen2 > prDmaBuf->AllocSize - u4SrcLen1)
@@ -737,7 +800,7 @@ index 915fa30..fc70c62 100644
  	memcpy(prDmaBuf->AllocVa, pucSrc1, u4SrcLen1);
  	if (pucSrc2 != NULL && u4SrcLen2 > 0)
  		memcpy(prDmaBuf->AllocVa + u4SrcLen1, pucSrc2, u4SrcLen2);
-@@ -525,6 +530,9 @@ bool halCopyPathCopyEvent(struct GL_HIF_INFO *prHifInfo,
+@@ -525,6 +537,9 @@ bool halCopyPathCopyEvent(struct GL_HIF_INFO *prHifInfo,
  			 struct RTMP_DMABUF *prDmaBuf,
  			 uint8_t *pucDst, uint32_t u4Len)
  {
@@ -747,7 +810,7 @@ index 915fa30..fc70c62 100644
  	memcpy(pucDst, prDmaBuf->AllocVa, u4Len);
  
  	return true;
-@@ -719,7 +727,12 @@ bool halZeroCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
+@@ -719,7 +734,12 @@ bool halZeroCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
  			void *pucSrc2, uint32_t u4SrcLen2)
  {
  	dma_addr_t rAddr;
@@ -761,6 +824,99 @@ index 915fa30..fc70c62 100644
  
  	prTxCell->pBuffer = pucBuf;
  
+@@ -748,6 +768,9 @@ bool halZeroCopyPathCopyEvent(struct GL_HIF_INFO *prHifInfo,
+ 	void *pRxPacket = NULL;
+ 	dma_addr_t rAddr;
+ 
++	if (!pRxCell || !pRxCell->pPacket || !prDmaBuf || !pucDst ||
++	    u4Len > prDmaBuf->AllocSize)
++		return false;
+ 	KAL_DMA_UNMAP_SINGLE(prHifInfo->prDmaDev,
+ 			     (dma_addr_t)prDmaBuf->AllocPa,
+ 			     prDmaBuf->AllocSize, KAL_DMA_FROM_DEVICE);
+diff --git a/gen4m/os/linux/hif/common/include/hif_pdma.h b/gen4m/os/linux/hif/common/include/hif_pdma.h
+index 87adac6..426fc89 100644
+--- a/gen4m/os/linux/hif/common/include/hif_pdma.h
++++ b/gen4m/os/linux/hif/common/include/hif_pdma.h
+@@ -1151,6 +1151,11 @@ void halCopyPathAllocTxDataBuf(struct MSDU_TOKEN_ENTRY *prToken,
+ void *halCopyPathAllocRxBuf(struct GL_HIF_INFO *prHifInfo,
+ 			    struct RTMP_DMABUF *prDmaBuf,
+ 			    uint32_t u4Num, uint32_t u4Idx);
++u_int8_t kalDevPortReadExtent(struct GLUE_INFO *prGlueInfo,
++	uint16_t u2Port, uint32_t u4Len,
++	uint8_t *pucBuf, uint32_t u4ValidOutBufSize, u_int8_t isPollMode,
++	uint16_t *extent);
++
+ bool halCopyPathCopyCmd(struct GL_HIF_INFO *prHifInfo,
+ 			struct RTMP_DMACB *prTxCell, void *pucBuf,
+ 			void *pucSrc1, uint32_t u4SrcLen1,
+diff --git a/gen4m/os/linux/hif/common/kal_pdma.c b/gen4m/os/linux/hif/common/kal_pdma.c
+index 861d232..c420e9c 100644
+--- a/gen4m/os/linux/hif/common/kal_pdma.c
++++ b/gen4m/os/linux/hif/common/kal_pdma.c
+@@ -1475,6 +1475,15 @@ static void kalTrackRxReadyTime(struct GLUE_INFO *prGlueInfo, uint16_t u2Port)
+ u_int8_t kalDevPortRead(struct GLUE_INFO *prGlueInfo,
+ 	uint16_t u2Port, uint32_t u4Len,
+ 	uint8_t *pucBuf, uint32_t u4ValidOutBufSize, u_int8_t isPollMode)
++{
++	return kalDevPortReadExtent(prGlueInfo, u2Port, u4Len, pucBuf,
++				    u4ValidOutBufSize, isPollMode, NULL);
++}
++
++u_int8_t kalDevPortReadExtent(struct GLUE_INFO *prGlueInfo,
++	uint16_t u2Port, uint32_t u4Len,
++	uint8_t *pucBuf, uint32_t u4ValidOutBufSize, u_int8_t isPollMode,
++	uint16_t *extent)
+ {
+ 	struct ADAPTER *prAdapter = NULL;
+ 	struct GL_HIF_INFO *prHifInfo = NULL;
+@@ -1538,7 +1547,17 @@ u_int8_t kalDevPortRead(struct GLUE_INFO *prGlueInfo,
+ 		goto skip;
+ 	}
+ 
+-	if (pRxD->SDLen0 > u4Len || prAdapter->rWifiVar.fgDumpRxEvt) {
++	if (!pucBuf || !prMemOps->copyEvent || u4Len > u4ValidOutBufSize ||
++	    pRxD->SDLen0 > u4Len || pRxD->SDLen0 > prDmaBuf->AllocSize ||
++	    pRxD->SDLen0 < prAdapter->chip_info->rxd_size +
++			   (isPollMode ? sizeof(uint16_t) : 0)) {
++		fgRet = FALSE;
++		goto skip;
++	}
++	u4Len = pRxD->SDLen0;
++	if (extent)
++		*extent = u4Len;
++	if (prAdapter->rWifiVar.fgDumpRxEvt) {
+ 		uint8_t *prBuffer = NULL;
+ 		uint32_t u4dumpSize = 0;
+ 
+@@ -1677,9 +1696,11 @@ kalDevPortWrite(struct GLUE_INFO *prGlueInfo,
+ 	pTxCell->pPacket = NULL;
+ 	pTxCell->pBuffer = pucDst;
+ 
+-	if (prMemOps->copyCmd &&
++	if (!prMemOps->copyCmd ||
+ 	    !prMemOps->copyCmd(prHifInfo, pTxCell, pucDst,
+ 			       pucBuf, u4Len, NULL, 0)) {
++		pTxCell->pPacket = NULL;
++		pTxCell->pBuffer = NULL;
+ 		if (prMemOps->freeBuf)
+ 			prMemOps->freeBuf(pucDst, u4Len);
+ 		ASSERT(0);
+@@ -2493,6 +2514,14 @@ bool kalDevReadData(struct GLUE_INFO *prGlueInfo, uint16_t u2Port,
+ 
+ 	prDmaBuf = &pRxCell->DmaBuf;
+ 
++	if (!prMemOps->copyRxData || pRxD->SDLen0 > prDmaBuf->AllocSize ||
++	    pRxD->SDLen0 > CFG_RX_MAX_PKT_SIZE ||
++	    (!prRxRing->fgRxSegPkt && pRxD->LastSec0 &&
++	     pRxD->SDLen0 < prAdapter->chip_info->rxd_size)) {
++		fgRet = false;
++		goto skip;
++	}
++	prSwRfb->u2RxByteCount = pRxD->SDLen0;
+ 	if (prMemOps->copyRxData &&
+ 	    !prMemOps->copyRxData(prHifInfo, pRxCell, prDmaBuf, prSwRfb)) {
+ 		fgRet = false;
 diff --git a/gen4m/os/linux/include/gl_typedef.h b/gen4m/os/linux/include/gl_typedef.h
 index ebc4e65..33302e2 100644
 --- a/gen4m/os/linux/include/gl_typedef.h
