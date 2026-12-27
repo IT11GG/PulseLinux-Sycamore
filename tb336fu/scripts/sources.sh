@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/workspace.sh"
+private "$W"
 cd "$(dirname "$0")/.."
 : "${W:?private new run directory required}" "${CACHE:?}"
 [[ $EUID != 0 && -d $W && ! -L $W && $(stat -c %u:%a "$W") == "$EUID:700" ]]

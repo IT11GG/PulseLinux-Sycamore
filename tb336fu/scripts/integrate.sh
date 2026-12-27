@@ -1,5 +1,7 @@
 #!/bin/bash
 set -eu
+source "$(dirname "$0")/workspace.sh"
+private "$W"
 cd "$(dirname "$0")/.."
 K=${W:?private workspace required}/kernel
 test "$(git -C "$K" rev-parse HEAD)" = 42f8bad04d3e208a652621088b6f6c25a7588664

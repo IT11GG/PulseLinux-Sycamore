@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/workspace.sh"
+private "$W"
 cd "$(dirname "$0")/.."
 W=${W:?private workspace required}
 K="$W/kernel"

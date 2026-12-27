@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/workspace.sh"
+private "$W"
 cd "$(dirname "$0")/.."
 K="$W/kernel"
 R="$W/phase2c/clean"

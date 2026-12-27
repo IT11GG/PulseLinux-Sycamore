@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/workspace.sh"
+private "$W"
 W=${W:?private workspace required}
 S=$W/phase2b/sparse-src
 ref=56b9aef7e92602dceb11a8d9e4f17026405edb79

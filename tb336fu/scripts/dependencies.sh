@@ -1,5 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/workspace.sh"
+private "$CACHE"
+if [[ $1 == install ]]; then private "$W"; fi
 cd "$(dirname "$0")/.."
 mode=$1
 store="$CACHE/python"
