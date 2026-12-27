@@ -54,6 +54,8 @@ def run(command, timeout=120, output=None):
             sent = i >= len(boot)
             for line in lines:
                 line = re.sub(rb'^\[\s*\d+\.\d+\]\s*',b'',line.rstrip(b'\r'))
+                if b'PULSE_SHELL_READY' in line and (line != boot[-1] or i != len(boot)-1):
+                    raise RuntimeError('malformed or premature shell banner')
                 if i < len(expected) and re.fullmatch(expected[i],line):
                     i += 1
                     if i == len(boot):

@@ -21,6 +21,7 @@ if mode=='hang':
     time.sleep(10)
 if mode=='panic': print('Kernel panic')
 if mode=='kunit': print('not ok 1 pulse-sycamore')
+if mode=='joined': boot=boot.replace('\n',' ')
 if mode=='pid': boot=boot.replace('PID1=1','PID1=12')
 if mode=='init': boot=boot.replace('Run /init','Missing')
 print(boot,flush=True)
@@ -40,7 +41,7 @@ class Harness(unittest.TestCase):
     def test_success(self):
         run([sys.executable,'-u','-c',guest,'pass'],3)
     def test_refuse(self):
-        for case in 'early panic kunit pid init echo probe missing wrong partial hang stall'.split():
+        for case in 'joined early panic kunit pid init echo probe missing wrong partial hang stall'.split():
             with self.subTest(case=case), self.assertRaises((RuntimeError,BrokenPipeError)):
                 run([sys.executable,'-u','-c',guest,case],.5)
 if __name__=='__main__': unittest.main(verbosity=2)
