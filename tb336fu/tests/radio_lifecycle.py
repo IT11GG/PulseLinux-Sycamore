@@ -77,3 +77,11 @@ with tempfile.TemporaryDirectory() as tmp:
                         '-x','c','-','-o',binary],input=code.encode(),check=True)
         subprocess.run([binary],check=True)
 print('PASS 1/3 workers, all creation failures, completion ordering and legacy PFMU guard')
+
+# Check the delivered module as well as the extracted logic. Keep FORTIFY enabled.
+module=src/'wlan_drv_gen4m_6835.ko'
+imports=subprocess.check_output(['llvm-nm','-u',module],text=True)
+for line in imports.splitlines():
+    if 'overflow_field' in line or 'overflow2_field' in line:
+        raise ValueError('regressed FORTIFY diagnostic: '+line)
+print('PASS gen4m no FORTIFY field overflow imports')

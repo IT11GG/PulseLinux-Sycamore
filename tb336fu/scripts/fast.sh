@@ -22,4 +22,5 @@ PY
 python3 -m unittest discover -v -s tests -p 'test_*.py'
 for name in memory thermal power_graph; do python3 "tests/$name.py"; done
 python3 scripts/himax.py --test
+python3 tests/audit_inputs.py .
 bash scripts/host.sh
